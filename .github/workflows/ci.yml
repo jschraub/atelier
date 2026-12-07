@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Install test tools
         run: |
-          pacman -Syu --noconfirm --needed git python nodejs npm lua stow fish gcc pam jq quickshell qt6-svg inter-font ttf-cascadia-code-nerd
+          pacman -Syu --noconfirm --needed git python python-gobject nodejs npm lua stow fish gcc pam jq quickshell qt6-svg inter-font ttf-cascadia-code-nerd
       - uses: actions/checkout@v4
       - name: Install isolated pinned API tools
         shell: bash

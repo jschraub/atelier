@@ -66,7 +66,7 @@ class AccessInstallTest(unittest.TestCase):
         self.assertEqual(installer.greeter_config(generated), generated)
 
     def test_stage_does_not_change_live_login_or_lock_selection_and_stages_theme(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(installer.subprocess, 'run'):
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer, 'verify_config'):
             root = Path(directory) / 'root'
             assets = Path(directory) / 'assets'
             root.mkdir()
