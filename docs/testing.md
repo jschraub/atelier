@@ -16,7 +16,7 @@ python -B scripts/test_atelier.py all --report /tmp/opencode/atelier-results.jso
 | Tier | Boundary | Requirements |
 | --- | --- | --- |
 | `core` | Existing unit and integration tests, including disposable Git repositories/homes for setup and updater safety | Python; individual tests report optional missing tools as skipped |
-| `api` | Atelier controller → pinned official client → real OpenCode request validation | Node, OpenCode 2.4.x, installed pinned Atelier client |
+| `api` | Atelier controller → pinned official client → real OpenCode request validation | Node, OpenCode 2.4.x or 2.5.x, installed pinned Atelier client |
 | `ui` | Rendered command center and AI panel, keyboard navigation, missing icons, shortcut tabs, contrast checks | Node, Quickshell and its Qt/QML dependencies |
 
 API and UI checks fail if prerequisites are missing or a selected test skips.
@@ -147,7 +147,7 @@ ATELIER_GUI_TESTS=1 python -B -m unittest discover -s tests -p test_atelier_gui.
 ## CI and machine-local checks
 
 `.github/workflows/atelier-regression.yml` runs all three tiers in an Arch
-container against OpenCode 2.4.1 and 2.4.2. It installs the official pinned client,
+container against OpenCode 2.4.1, 2.4.2 and 2.5.1. It installs the official pinned client,
 uses no provider credentials and uploads the JSON coverage report. The workflow
 needs its first GitHub run before CI success can be claimed.
 

@@ -106,6 +106,31 @@ for line in sys.stdin:
 
 @unittest.skipUnless(shutil.which('stow'), 'GNU stow required')
 class InstallScriptTest(unittest.TestCase):
+    def test_foreign_parent_blocks_all_packages_before_migration_or_backups(self):
+        for parent in ('.config/quickshell/atelier', '.config/quickshell', '.local/share', '.config/hypr'):
+            with self.subTest(parent=parent), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                home, foreign, old = root / 'home', root / 'foreign', root / 'old'
+                foreign.mkdir()
+                link = home / parent
+                link.parent.mkdir(parents=True)
+                link.symlink_to(foreign)
+                shell = home / '.config/quickshell/atelier/shell.qml'
+                shell.parent.mkdir(parents=True, exist_ok=True)
+                shell.write_text('personal shell')
+                legacy = home / '.local/bin/desktop-shell'
+                legacy.parent.mkdir(parents=True)
+                legacy.symlink_to(old / 'desktop-shell')
+                env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'))
+                args = [] if parent == '.config/quickshell/atelier' else ['--migrate-from', str(old)]
+                result = subprocess.run([str(ROOT / 'install.sh'), *args],
+                                        env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(str(link), result.stderr)
+                self.assertEqual(shell.read_text(), 'personal shell')
+                self.assertEqual(legacy.readlink(), old / 'desktop-shell')
+                self.assertEqual(link.readlink(), foreign)
+
     def test_fresh_install_check_and_legacy_live_and_dangling_migration(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

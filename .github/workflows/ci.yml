@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        opencode: ["2.4.1", "2.4.2"]
+        opencode: ["2.4.1", "2.4.2", "2.5.1"]
     steps:
       - name: Install test tools
         run: |

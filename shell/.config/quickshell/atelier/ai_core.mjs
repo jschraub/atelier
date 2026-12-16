@@ -12,6 +12,12 @@ export class AIError extends InputError {
         super(message); this.code = code; this.recovery = recovery;
     }
 }
+export function requireSupportedServer(version) {
+    if (typeof version !== "string" || !/^2\.(4|5)\.\d+$/.test(version))
+        throw new AIError("incompatible",
+            "Atelier requires OpenCode 2.4.x or 2.5.x. Review AI setup before sending.", "setup");
+}
+
 export function publicError(error) {
     // Only our authored InputErrors may supply UI text. Never forward provider
     // bodies, URLs, stack traces or transport messages containing credentials.

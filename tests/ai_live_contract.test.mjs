@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { AIController, ASK_PERMISSIONS } from "../shell/.config/quickshell/atelier/ai_core.mjs";
+import { AIController, ASK_PERMISSIONS, requireSupportedServer } from "../shell/.config/quickshell/atelier/ai_core.mjs";
 
 const { ATELIER_OPENCODE_URL: baseUrl, ATELIER_TEST_HOME: home } = process.env;
 assert.ok(baseUrl?.startsWith("http://127.0.0.1:") && home, "Only run via the isolated Python harness");
@@ -17,7 +17,7 @@ const bounded = () => ({ signal: AbortSignal.timeout(10000) });
 test("real server rejects the invalid message ID previously accepted by the HTTP fixture", async () => {
     assert.equal((await fetch(baseUrl + "/api/info")).status, 401, "Disposable server requires authentication");
     const info = await client.server.info(bounded());
-    assert.match(info.version, /^2\.4\./);
+    requireSupportedServer(info.version);
     assert.deepEqual((await client.session.list({}, bounded())).data, [], "No real user sessions may be loaded");
     const sources = await client.config.get({ location: { directory: path.join(home, "project") } }, bounded());
     assert.ok(sources.filter(s => s.type === "document").every(s => s.path.startsWith(home + path.sep)),

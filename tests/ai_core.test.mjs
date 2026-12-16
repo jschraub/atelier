@@ -8,7 +8,14 @@ import { homedir } from "node:os";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { AIController, publicError, AIError, text, sessionID, modelRef, ASK_PROFILE, ASK_PERMISSIONS, NO_TOOLS_PERMISSIONS, LEGACY_ASK_PROFILE } from "../shell/.config/quickshell/atelier/ai_core.mjs";
+import { AIController, publicError, AIError, requireSupportedServer, text, sessionID, modelRef, ASK_PROFILE, ASK_PERMISSIONS, NO_TOOLS_PERMISSIONS, LEGACY_ASK_PROFILE } from "../shell/.config/quickshell/atelier/ai_core.mjs";
+
+test("only supported stable OpenCode releases pass service discovery", () => {
+    for (const version of ["2.4.1", "2.4.2", "2.5.1"])
+        requireSupportedServer(version);
+    for (const version of [undefined, "2.3.9", "2.5.", "2.5.1-beta", "2.6.0", "3.0.0"])
+        assert.throws(() => requireSupportedServer(version), { code: "incompatible", recovery: "setup" });
+});
 
 const model = { id: "test-model", providerID: "fixture" };
 async function fixture(t) {

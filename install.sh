@@ -44,39 +44,72 @@ TARGET="${TARGET:-shell}"
 
 PACKAGES=(shell bin hypr)
 
+legacy_link() {
+    [[ -n "$MIGRATE_FROM" && -L "$1" ]] || return 1
+    local resolved
+    resolved="$(readlink -m "$1")" || return 1
+    [[ "$resolved" == "$MIGRATE_FROM"/* || "$resolved" == "$MIGRATE_FROM" ]]
+}
+
+# Check ancestors first, including migration-only paths outside the Stow tree.
+check_directory() {
+    local dir="$1"
+    [[ "$dir" == "$HOME" || "$dir" == / ]] && return 0
+    [[ "$dir" == /* ]] || error "Expected an absolute directory: $dir"
+    local parent="${dir%/*}"
+    check_directory "${parent:-/}"
+    if [[ -L "$dir" ]]; then
+        if [[ "$dir" == "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/atelier" ]] && legacy_link "$dir"; then
+            return 0
+        fi
+        error "Refusing to install through directory symlink: $dir"
+    fi
+    [[ ! -e "$dir" || -d "$dir" ]] || error "Expected a directory: $dir"
+}
+
+preflight_shell() {
+    local pkg dir
+    if [[ $DRY_RUN -eq 0 ]]; then
+        command -v stow >/dev/null 2>&1 || error "GNU stow is required"
+    fi
+    if [[ -n "$MIGRATE_FROM" ]]; then
+        MIGRATE_FROM="$(readlink -m "$MIGRATE_FROM")"
+        check_directory "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/atelier"
+        check_directory "$HOME/.config/hypr"
+        check_directory "$HOME/.local/bin"
+    fi
+    for pkg in "${PACKAGES[@]}"; do
+        [[ -d "$SCRIPT_DIR/$pkg" ]] || error "Missing package directory: $pkg"
+        while IFS= read -r -d '' dir; do
+            check_directory "$HOME/${dir#"$SCRIPT_DIR/$pkg/"}"
+        done < <(find "$SCRIPT_DIR/$pkg" -mindepth 1 -type d -name __pycache__ -prune -o -type d -print0)
+    done
+}
+
 # Retire only symlinks (live or dangling) pointing inside MIGRATE_FROM.
 retire_link_if_owned() {
     local target="$1"
-    local old_root="$2"
-    [[ -L "$target" ]] || return 0
-    local resolved
-    resolved="$(readlink -m "$target")"
-    case "$resolved" in
-        "$old_root"/*|"$old_root")
-            if [[ $DRY_RUN -eq 1 ]]; then
-                info "[dry-run] would retire legacy symlink: $target -> $(readlink "$target")"
-            else
-                rm -- "$target"
-                info "retired legacy symlink: $target"
-            fi
-            ;;
-    esac
+    legacy_link "$target" || return 0
+    if [[ $DRY_RUN -eq 1 ]]; then
+        info "[dry-run] would retire legacy symlink: $target -> $(readlink "$target")"
+    else
+        rm -- "$target"
+        info "retired legacy symlink: $target"
+    fi
 }
 
 migrate_legacy_links() {
     [[ -n "$MIGRATE_FROM" ]] || return 0
-    local old_root
-    old_root="$(readlink -m "$MIGRATE_FROM")"
     local config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
     # Folded directory symlink or per-file symlinks in ~/.config/quickshell/atelier
     if [[ -L "$config_home/quickshell/atelier" ]]; then
-        retire_link_if_owned "$config_home/quickshell/atelier" "$old_root"
+        retire_link_if_owned "$config_home/quickshell/atelier"
     elif [[ -d "$config_home/quickshell/atelier" ]]; then
         local entry
-        while IFS= read -r entry; do
-            retire_link_if_owned "$entry" "$old_root"
-        done < <(find "$config_home/quickshell/atelier" -maxdepth 2 -type l)
+        while IFS= read -r -d '' entry; do
+            retire_link_if_owned "$entry"
+        done < <(find "$config_home/quickshell/atelier" -maxdepth 2 -type l -print0)
     fi
 
     # Legacy shell lifecycle binaries & Hyprland display_controls helper
@@ -88,20 +121,18 @@ migrate_legacy_links() {
         ".local/bin/desktop-lock" \
         ".local/bin/dotfiles-keep-awake.sh" \
         ".config/hypr/display_controls.lua"; do
-        retire_link_if_owned "$HOME/$rel" "$old_root"
+        retire_link_if_owned "$HOME/$rel"
     done
 }
 
 safe_stow() {
     local pkg="$1"
-    [[ -d "$SCRIPT_DIR/$pkg" ]] || error "Missing package directory: $pkg"
     if [[ $DRY_RUN -eq 1 ]]; then
         info "[dry-run] would stow: $pkg -> $HOME"
         return 0
     fi
-    command -v stow >/dev/null 2>&1 || error "GNU stow is required"
     local f rel target bak
-    while IFS= read -r f; do
+    while IFS= read -r -d '' f; do
         rel="${f#"$SCRIPT_DIR/$pkg/"}"
         case "$rel" in */__pycache__/*|*.pyc|*.pyo) continue ;; esac
         target="$HOME/$rel"
@@ -122,7 +153,7 @@ safe_stow() {
             mkdir -p "$(dirname "$bak")"
             mv -- "$target" "$bak"
         fi
-    done < <(find "$SCRIPT_DIR/$pkg" -type f)
+    done < <(find "$SCRIPT_DIR/$pkg" -type f -print0)
     stow -R --no-folding '--ignore=(^|/)__pycache__($|/)|\.py[co]$' -t "$HOME" -d "$SCRIPT_DIR" "$pkg"
     ok "stowed $pkg"
 }
@@ -162,6 +193,7 @@ fi
 
 case "$TARGET" in
     shell)
+        preflight_shell
         migrate_legacy_links
         for pkg in "${PACKAGES[@]}"; do
             safe_stow "$pkg"

@@ -4,7 +4,7 @@ import path from "node:path";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
-import { AIController, AIError, publicError } from "./ai_core.mjs";
+import { AIController, AIError, publicError, requireSupportedServer } from "./ai_core.mjs";
 
 const emit = (type, data) => process.stdout.write(JSON.stringify({ type, data }) + "\n");
 const runtime = path.join(process.env.XDG_DATA_HOME || path.join(homedir(), ".local/share"), "atelier/ai-runtime");
@@ -45,8 +45,7 @@ async function connect(start) {
         const key = JSON.stringify({ url: url.toString(), headers });
         const instance = client && key === clientKey ? client : OpenCode.make({ baseUrl: url.toString(), headers });
         const info = await instance.server.info({ signal: AbortSignal.timeout(5000) });
-        if (!/^2\.4\./.test(info.version)) throw new AIError("incompatible",
-            "This OpenCode service is not compatible with the pinned 2.4 client. Review AI setup before sending.", "setup");
+        requireSupportedServer(info.version);
         if (client !== instance) events?.abort();
         clientKey = key;
         client = instance;

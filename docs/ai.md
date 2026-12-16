@@ -15,7 +15,7 @@ Existing ChatGPT website conversations are not imported.
 
 `ai` is included in `./setup.sh all`. It installs Node/npm and a lockfile-pinned
 `@opencode/client` runtime under `$XDG_DATA_HOME/atelier/ai-runtime`. npm lifecycle
-scripts are disabled. The current adapter supports OpenCode **2.4.x**, with client
+scripts are disabled. The adapter supports stable OpenCode **2.4.x and 2.5.x** with client
 **2.4.1**. OpenCode itself must be installed separately if not already available.
 An incompatible service is reported, never restarted or downgraded to match.
 

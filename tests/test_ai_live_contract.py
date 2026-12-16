@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LiveAIContractTest(unittest.TestCase):
     def test_controller_requests_pass_real_server_validation_without_inference(self):
         binary = shutil.which("opencode")
-        self.assertIsNotNone(binary, "OpenCode 2.4.x is required for API tests")
+        self.assertIsNotNone(binary, "OpenCode 2.4.x or 2.5.x is required for API tests")
         self.assertIsNotNone(shutil.which("node"), "Node is required for API tests")
         runtime = Path(os.environ.get("ATELIER_AI_CLIENT", str(
             Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share")))
