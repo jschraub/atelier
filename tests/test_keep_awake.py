@@ -54,6 +54,29 @@ class KeepAwakeStatusTest(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertEqual(self.status(json.dumps([own | change]))['class'], 'deactivated')
 
+    def test_hotkey_requests_readback_after_each_toggle_even_if_shell_is_offline(self):
+        for name, body in {
+            'systemctl': 'echo "$2" >> "$LOG"; if [ "$2" = is-active ]; then exit "$INACTIVE"; fi',
+            'pgrep': f'echo {os.getpid()}',
+            'systemd-run': 'echo start >> "$LOG"',
+            'logger': ':',
+            'qs': 'echo "$*" >> "$LOG"; exit 1',
+        }.items():
+            binary = self.root / name
+            binary.write_text('#!/bin/sh\n' + body + '\n')
+            binary.chmod(0o755)
+        log = self.root / 'calls'
+        self.response.write_text(json.dumps([dict(who='atelier-keep-awake', uid=os.getuid(),
+                                                  what='idle', mode='block')]))
+        for inactive, operation in [('0', 'stop'), ('1', 'start')]:
+            log.write_text('')
+            subprocess.run([str(SCRIPT), 'toggle'], check=True, timeout=3, env=dict(
+                os.environ, PATH=f'{self.root}:{os.environ["PATH"]}', XDG_RUNTIME_DIR=str(self.root),
+                INACTIVE=inactive, LOG=str(log), INHIBITOR_RESPONSE=str(self.response),
+                ATELIER_QS_BINARY=str(self.root / 'qs')))
+            self.assertEqual(log.read_text().splitlines(), [
+                'is-active', operation, 'ipc -c atelier call shell refreshKeepAwake'])
+
     def test_query_failure_or_malformed_response_shows_error(self):
         self.assertEqual(self.status('[]', 1)['class'], 'error')
         for response in ['', 'not json', '{}', 'null', '[1]', '[]\n[]']:

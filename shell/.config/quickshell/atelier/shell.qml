@@ -146,6 +146,9 @@ ShellRoot {
     }
     IpcHandler {
         target: "shell"
+        function refreshKeepAwake(): void {
+            if (backend.running) root.send("refresh-awake");
+        }
         function toggle(name: string): void {
             if (["launcher", "ai", "updates", "health", "battery", "displays", "bindings", "audio", "audioDevices", "bluetooth", "media", "tray", "network", "calendar", "notifications", "power", "clipboard", "sharing"].includes(name)) root.open(name);
         }

@@ -28,6 +28,7 @@ NETWORK_LOCK = threading.Lock()
 POWER_LOCK = threading.Lock()
 REFRESH = threading.Event()
 REFRESH_SYSTEM = threading.Event()
+REFRESH_AWAKE = threading.Event()
 
 
 def command(args, *, data=None, timeout=5, stdin=None):
@@ -186,10 +187,12 @@ def status(include_system=True):
         "workspaces": lambda: json.loads(command(["hyprctl", "-j", "workspaces"])),
         "window": lambda: json.loads(command(["hyprctl", "-j", "activewindow"])),
     }
+    if include_system or REFRESH_AWAKE.is_set():
+        REFRESH_AWAKE.clear()
+        queries["awake"] = lambda: json.loads(command([keep_awake_helper(), "status"]))
     if include_system:
         queries.update({
             "network": network_state,
-            "awake": lambda: json.loads(command([keep_awake_helper(), "status"])),
             "wallpaper": wallpaper_path,
         })
     # Explicit unavailable state; never display a failed read as healthy/muted/off.
@@ -583,6 +586,10 @@ def main():
                         request = json.loads(line)
                         if not isinstance(request, dict):
                             raise ValueError()
+                        if request.get("action") == "refresh-awake":
+                            REFRESH_AWAKE.set()
+                            REFRESH.set()
+                            continue
                         # Preserve audio input order, including relative steps,
                         # absolute slider writes and mute; never race wpctl reads.
                         audio = request.get("action") in ("volume", "volume-step", "mute", "mic-mute", "mic-volume")

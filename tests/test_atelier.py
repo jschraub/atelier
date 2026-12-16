@@ -76,6 +76,28 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(command.call_count, 3)
         self.assertTrue(all(call.args[0][0] == "hyprctl" for call in command.call_args_list))
 
+    @patch.object(backend, "command", return_value='{"class":"activated"}')
+    def test_keep_awake_readback_wakes_fast_snapshot_without_repeating_toggle(self, command):
+        first, updated = threading.Event(), threading.Event()
+        def requests():
+            if first.wait(1):
+                yield '{"action":"refresh-awake"}\n'
+                updated.wait(1)
+        def emit(kind, state):
+            if kind == "state":
+                if first.is_set() and state.get("awake") == {"class": "activated"}:
+                    updated.set()
+                first.set()
+        status = backend.status
+        backend.REFRESH.clear()
+        with patch("sys.argv", ["backend.py"]), patch("sys.stdin", requests()), \
+                patch.object(backend, "watch_hyprland"), patch.object(backend, "emit", emit), \
+                patch.object(backend, "status", side_effect=lambda full: {} if full else status(False)):
+            backend.main()
+        self.assertTrue(updated.is_set(), "Expected readback before the two-second system poll")
+        self.assertEqual([c.args[0] for c in command.call_args_list if c.args[0][0] != "hyprctl"],
+                         [[backend.keep_awake_helper(), "status"]])
+
     def test_nmcli_escaping(self):
         self.assertEqual(backend.fields(r"*:90:WPA2:Room\:One\\Two"),
                          ["*", "90", "WPA2", "Room:One\\Two"])
