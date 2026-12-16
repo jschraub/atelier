@@ -29,6 +29,15 @@ for line in sys.stdin:
             limit_supported=True, limit_choices=[60, 80, 100])],
         chargers=[dict(name='AC', online=False)],
         profiles=dict(available=True, active=active, options=['power-saver', 'balanced', 'performance'],
-                      details='amd_pstate', error=''),
+                      drivers={'balanced': {'CpuDriver': 'amd_pstate', 'PlatformDriver': 'platform_profile'},
+                               'performance': {'Degraded': 'no'}}, error=''),
         terminal_active=terminal, message='Review the charge limit in the terminal.' if terminal else '')
+    if mode == 'charging':
+        state['batteries'][0].update(model='FRANDBA', percent=22, status='Charging', health=99.4,
+                                     cycles=36, seconds=13860, limit=None, limit_supported=False)
+        state['chargers'] = [dict(name='ACAD', online=True)] + [
+            dict(name=f'ucsi-source-psy-USBC000:00{i}', online=i == 4) for i in range(1, 6)]
+    if mode == 'warning':
+        state['batteries'][0].update(percent=9)
+        state['profiles']['drivers']['performance']['Degraded'] = 'high-operating-temperature'
     print(json.dumps(dict(type='result', requestId=request['requestId'], ok=True, data=state)), flush=True)

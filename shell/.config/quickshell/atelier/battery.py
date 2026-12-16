@@ -80,19 +80,23 @@ def profiles(run=subprocess.run):
                      stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL='C'))
         if result.returncode:
             raise BatteryError()
-        options = []
+        drivers = {}
+        current = None
         for line in result.stdout.splitlines():
-            match = re.fullmatch(r'\s*\*?\s*(power-saver|balanced|performance):\s*', line)
-            if match and match[1] not in options:
-                options.append(match[1])
+            key, separator, value = line.strip().removeprefix('*').strip().partition(':')
+            if separator and not value.strip():
+                current = drivers.setdefault(key, {}) if key in PROFILES else None
+            elif current is not None and key in ('CpuDriver', 'PlatformDriver', 'Driver', 'Degraded'):
+                current[key] = value.strip()
+        options = list(drivers)
         active = run(['powerprofilesctl', 'get'], capture_output=True, text=True, timeout=5,
                      stdin=subprocess.DEVNULL)
         if active.returncode or active.stdout.strip() not in options:
             raise BatteryError()
         return dict(available=True, active=active.stdout.strip(), options=options,
-                    details=result.stdout.strip(), error='')
+                    drivers=drivers, error='')
     except (OSError, subprocess.SubprocessError, BatteryError):
-        return dict(available=False, active='', options=[], details='',
+        return dict(available=False, active='', options=[], drivers={},
                     error='Power profile service unavailable. Existing power-management settings were left unchanged.')
 
 

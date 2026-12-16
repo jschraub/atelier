@@ -13,10 +13,11 @@ ShellRoot {
     Atelier.BatteryService { id: service }
     FloatingWindow {
         id: window
-        implicitWidth: 600; implicitHeight: 820
+        implicitWidth: 560; implicitHeight: panel.panelHeight
         color: Atelier.Theme.panel
         Atelier.BatteryPanel { id: panel; shell: fake; anchors { fill: parent; margins: 20 } }
         TestCase { id: keyboard; when: false }
+        Shortcut { sequence: "Escape"; onActivated: panel.dismiss() }
         Shortcut { sequence: "Tab"; onActivated: Focus.cycle(panel, window.contentItem.Window.activeFocusItem, true) }
         Shortcut { sequence: "Shift+Tab"; onActivated: Focus.cycle(panel, window.contentItem.Window.activeFocusItem, false) }
     }
@@ -32,8 +33,11 @@ ShellRoot {
             if (item) item.forceActiveFocus(Qt.TabFocusReason);
         }
         function status(): string {
+            const health = find(panel, "battery-health-info-BAT1");
+            const tip = health && health.data.find(o => o.objectName === "atelier-tooltip");
             return JSON.stringify({ started: service.started, available: service.available, busy: service.busy,
-                data: service.status, message: service.message, text: collectText(panel),
+                healthHint: !!tip && tip.visible,
+                data: service.status, message: service.message, text: collectText(panel), height: panel.panelHeight,
                 focused: window.contentItem.Window.activeFocusItem ? window.contentItem.Window.activeFocusItem.objectName : "" });
         }
     }

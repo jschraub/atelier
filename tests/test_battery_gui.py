@@ -23,6 +23,14 @@ class BatteryGuiTest(unittest.TestCase):
     def test_desktop_has_no_fake_battery_controls(self):
         self.exercise('1', 'desktop')
 
+    def test_compact_charging_info_and_selectable_diagnostics(self):
+        for scale in ('1', '1.5', '2'):
+            with self.subTest(scale=scale):
+                self.exercise(scale, 'charging')
+
+    def test_warnings_stay_in_the_overview(self):
+        self.exercise('1', 'warning')
+
     def test_refused_profile_action_is_visible_and_not_replayed(self):
         self.exercise('1', 'failed')
 
@@ -68,6 +76,37 @@ class BatteryGuiTest(unittest.TestCase):
                 current = wait_for(lambda s: s['available'] and not s['busy'])
                 actions = lambda: [json.loads(line)['action'] for line in record.read_text().splitlines()]
                 self.assertEqual(actions(), ['status'])
+                if mode == 'charging':
+                    summary = '\n'.join(current['text'])
+                    self.assertLess(current['height'], 380)
+                    for label in ('22%', '3h 51m until full', 'External power connected', '99.4% · 36 cycles'):
+                        self.assertIn(label, summary)
+                    for label in ('ucsi-', 'amd_pstate', 'Charge limit', 'FRANDBA', 'degraded'):
+                        self.assertNotIn(label, summary)
+                    ipc('focusControl', 'battery-health-info-BAT1')
+                    wait_for(lambda s: s['healthHint'])
+                    ipc('key', 'Return')
+                    wait_for(lambda s: not s['healthHint'] and 'FRANDBA' in '\n'.join(s['text']))
+                    ipc('key', 'Escape')
+                    wait_for(lambda s: 'FRANDBA' not in '\n'.join(s['text']))
+                    time.sleep(.7)  # Longer than the shared 600 ms hint delay.
+                    self.assertFalse(state()['healthHint'])
+                    ipc('focusControl', 'battery-details')
+                    ipc('key', 'Return')
+                    details = wait_for(lambda s: 'amd_pstate' in '\n'.join(s['text']))
+                    self.assertGreater(details['height'], current['height'])
+                    self.assertIn('Charge limit: Unsupported', '\n'.join(details['text']))
+                    self.assertIn('ucsi-source-psy-USBC000:004  ·  Connected', '\n'.join(details['text']))
+                    ipc('key', 'Return')
+                    wait_for(lambda s: s['height'] < 380 and 'amd_pstate' not in '\n'.join(s['text']))
+                    self.assertEqual(actions(), ['status'])
+                    ipc('key', 'Alt+R')
+                    wait_for(lambda s: not s['busy'] and actions() == ['status', 'status'])
+                    return
+                if mode == 'warning':
+                    self.assertIn('Low battery', '\n'.join(current['text']))
+                    self.assertIn('Performance degraded: high operating temperature', current['text'])
+                    return
                 if mode == 'desktop':
                     self.assertTrue(any('No system battery' in text for text in current['text']))
                     self.assertFalse(any(text in ('60%', '80%', '100%') for text in current['text']))

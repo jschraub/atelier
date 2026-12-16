@@ -49,6 +49,13 @@ class BatteryTest(unittest.TestCase):
         self.assertFalse(any(call[0][0] == 'sudo' for call in self.calls))
         self.controller.spawn.assert_not_called()
 
+    def test_driver_and_degradation_are_scoped_to_their_profiles(self):
+        self.assertEqual(battery.profiles(self.command)['drivers'], {
+            'power-saver': {'CpuDriver': 'amd_pstate'},
+            'balanced': {},
+            'performance': {'Degraded': 'high-operating-temperature'},
+        })
+
     def test_multiple_batteries_and_ac_exclude_peripherals_and_absent_devices(self):
         self.device('BAT1')
         self.device('BAT0')

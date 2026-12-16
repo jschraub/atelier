@@ -9,6 +9,12 @@ them. Peripheral and absent batteries are excluded. Missing metrics say
 unavailable. Time estimates use matching energy/power or charge/current units,
 account for the current charge target, and remain estimates.
 
+Hover or focus an information icon for context. Click it or press Enter to
+pin the explanation inline. Escape dismisses it. **Hardware details** expands
+selectable battery, power source and driver readings, including unsupported
+charge limits. Low battery and degraded performance warnings stay in the
+overview. Press **Alt+R** to refresh immediately.
+
 ## Explicit controls
 
 - Power profiles come from `powerprofilesctl`. Only currently supported profiles
