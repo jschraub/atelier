@@ -31,7 +31,12 @@ function reveal(item) {
 function first(item) {
     const candidates = controls(item);
     if (!candidates.length) return false;
-    candidates[0].forceActiveFocus(Qt.TabFocusReason);
+    const target = candidates[0];
+    // ListView can move focus with OtherFocusReason before the arrow handler
+    // finishes. forceActiveFocus alone leaves that control's focus ring hidden.
+    if (target.activeFocus && target.focusReason === Qt.OtherFocusReason)
+        target.focusReason = Qt.TabFocusReason;
+    else target.forceActiveFocus(Qt.TabFocusReason);
     return true;
 }
 

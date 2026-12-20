@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
@@ -7,6 +6,12 @@ AdaptivePanel {
     id: root
     required property var shell
     property var target: null
+    property string connecting: ""
+    readonly property string progress: shell.networkBusy && connecting ? "Connecting to " + connecting + "…" : ""
+    Connections {
+        target: root.shell
+        function onNetworkBusyChanged() { if (!root.shell.networkBusy) root.connecting = ""; }
+    }
     property var net: shell.state.network
     property var bluetooth: shell.state.bluetooth
     readonly property bool wifi: !!net?.wifi
@@ -34,9 +39,8 @@ AdaptivePanel {
     }
     function submit(row, secret) {
         if (!wifi || shell.networkBusy || !row) return;
-        shell.networkBusy = true;
-        shell.message = "Connecting to " + row.ssid + "…";
-        shell.send("connect", { ssid: row.ssid, password: secret });
+        if (!shell.send("connect", { ssid: row.ssid, password: secret })) return;
+        connecting = row.ssid;
         password.text = "";
         target = null;
     }
@@ -45,7 +49,7 @@ AdaptivePanel {
         refreshLabel: root.wifi && !root.target ? "Rescan for Wi-Fi networks" : ""
         refreshName: "network-rescan"
         busy: shell.networkBusy
-        onRefreshRequested: { shell.networkBusy = true; shell.send("rescan"); }
+        onRefreshRequested: shell.send("rescan")
         ActionButton {
             objectName: "wifi-toggle"
             text: !root.net ? "Wi-Fi" : root.net.wifi ? "Wi-Fi on" : "Wi-Fi off"
@@ -54,7 +58,7 @@ AdaptivePanel {
             Accessible.name: "Wi-Fi"
             enabled: !shell.networkBusy && !!root.net && !root.target
             disabledHint: !root.net ? "NetworkManager unavailable." : root.target ? "Cancel password entry first." : "Network change in progress."
-            onClicked: { shell.networkBusy = true; shell.send("wifi", { enabled: !root.net.wifi }); }
+            onClicked: shell.send("wifi", { enabled: !root.net.wifi })
         }
     }
     RowLayout {
@@ -66,39 +70,25 @@ AdaptivePanel {
             Label { visible: !!text; Layout.fillWidth: true; text: root.net?.address || ""; font.family: Theme.mono; font.pixelSize: Theme.supportSize; color: Theme.muted }
         }
         Label { visible: !!root.net?.vpn; text: "󰒃 VPN"; color: Theme.good }
-        ActionButton { text: "Advanced ↗"; onClicked: { shell.send("open", { target: "network" }); shell.close(); } }
+        ActionButton { text: "Advanced ↗"; onClicked: if (shell.send("open", { target: "network" })) shell.close() }
     }
     ActionButton { visible: !root.target && !!root.net && ["portal", "limited"].includes(root.net.connectivity); text: "Sign in to this network ↗"; primary: true; onClicked: shell.send("portal") }
     HintText { visible: !root.target && root.wifi; text: shell.networkBusy ? "Working…" : "Available networks" }
-    ListView {
+    PanelList {
         id: list
         visible: !root.target
-        Layout.preferredHeight: count ? Math.min(244, count * 62 - spacing) : empty.implicitHeight + 20
-        Layout.fillWidth: true; Layout.fillHeight: true
+        rowHeight: 58; maximumHeight: 244; emptyHeight: empty.implicitHeight + 20
         model: root.net && root.net.wifi ? shell.networks.items : []
-        clip: true; spacing: 4
-        Controls.ScrollBar.vertical: ScrollHandle {}
-        delegate: Controls.AbstractButton {
+        delegate: PanelRow {
             id: row
-            required property var modelData
-            required property int index
             objectName: "network-" + index
-            width: list.width - 8; height: 58
-            hoverEnabled: true; enabled: !shell.networkBusy
-            focusPolicy: Qt.StrongFocus
+            enabled: !shell.networkBusy
             Accessible.name: modelData.ssid
-            Accessible.selected: !!modelData.connected
+            selected: !!modelData.connected
+            highlighted: hovered || visualFocus || selected
             onActiveFocusChanged: if (activeFocus) list.currentIndex = index
             Accessible.description: (modelData.connected ? "Connected" : modelData.security || "Open network") + ", signal " + modelData.signal + " percent"
-            Keys.onDownPressed: Focus.row(list, index + 1)
-            Keys.onUpPressed: Focus.row(list, index - 1)
             onClicked: root.connect(modelData)
-            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) root.connect(modelData); }
-            Keys.onEnterPressed: event => { if (!event.isAutoRepeat) root.connect(modelData); }
-            background: Rectangle {
-                radius: 8; color: row.hovered || row.visualFocus || row.modelData.connected ? Theme.raised : "transparent"
-                border.width: row.visualFocus ? 1 : 0; border.color: Theme.accent
-            }
             contentItem: RowLayout {
                 spacing: 12
                 Label { Layout.leftMargin: 10; text: row.modelData.signal >= 75 ? "󰤨" : row.modelData.signal >= 50 ? "󰤥" : row.modelData.signal >= 25 ? "󰤢" : "󰤟"; font.pixelSize: 20; color: row.modelData.connected ? Theme.good : Theme.muted }
@@ -146,7 +136,8 @@ AdaptivePanel {
         alignLeft: true
         Layout.fillWidth: true
         text: root.net && root.net.vpn ? "󰒃  " + root.net.vpn + "\u2003Manage in Proton ↗" : "󰒃  Open Proton VPN ↗"
-        onClicked: { shell.send("vpn"); shell.close(); }
+        enabled: !shell.networkBusy
+        onClicked: if (shell.send("vpn")) shell.close()
     }
     Repeater {
         model: shell.networks.proton ? [] : shell.networks.vpns
@@ -155,7 +146,7 @@ AdaptivePanel {
             visible: !root.target; alignLeft: true
             Layout.fillWidth: true; text: "󰒃  " + modelData.name + (root.net && root.net.vpn === modelData.name ? "\u2003Disconnect" : "\u2003Connect")
             enabled: !shell.networkBusy
-            onClicked: { shell.networkBusy = true; shell.send("vpn", { uuid: modelData.uuid }); }
+            onClicked: shell.send("vpn", { uuid: modelData.uuid })
         }
     }
     ActionButton {

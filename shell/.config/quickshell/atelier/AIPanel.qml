@@ -2,13 +2,26 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
+import "AIState.js" as AI
 
 AdaptivePanel {
     id: root
     required property var shell
     readonly property var service: shell.aiService
+    readonly property bool needsDestination: !!service.workDraft.text.trim()
+        && !AI.workDestination(service.workDraft, service.selectedSession, filtered)
     readonly property bool canSendWork: service.mode === "work" && !creating && service.canWork && !service.workBusy
-        && !!service.selectedSession && filtered.some(s => s.id === service.selectedSession.id) && !!service.workDraft.trim()
+        && !!service.workDraft.text.trim() && !needsDestination
+    function editWork(text) {
+        service.workDraft = AI.editWork(service.workDraft, text, service.selectedSession);
+    }
+    function selectWork(session) {
+        service.selectedSession = session;
+        service.workDraft = AI.selectWork(service.workDraft, session.id);
+    }
+    function sendWork() {
+        if (canSendWork) service.work("prompt", { id: service.workDraft.sessionId, prompt: service.workDraft.text });
+    }
     readonly property var issue: service.actionIssue || service.connectionIssue || null
     property bool creating: false
     property var newModel: null
@@ -17,7 +30,8 @@ AdaptivePanel {
         (s.title + " " + s.directory).toLowerCase().includes(workSearch.toLowerCase()))
     onFilteredChanged: Qt.callLater(() => {
         const selected = service.selectedSession;
-        const next = root.filtered.find(s => selected && s.id === selected.id) || root.filtered[0] || null;
+        const owner = service.workDraft.sessionId;
+        const next = root.filtered.find(s => s.id === (owner || selected?.id)) || (owner ? null : root.filtered[0] || null);
         service.selectedSession = next;
         workList.currentIndex = next ? root.filtered.findIndex(s => s.id === next.id) : -1;
     })
@@ -60,8 +74,7 @@ AdaptivePanel {
     Shortcut { sequence: "Ctrl+L"; onActivated: root.focusInitial() }
     Shortcut { sequence: "Ctrl+Return"; onActivated: {
         if (service.mode === "ask" && sendAsk.enabled) service.submitAsk();
-        else if (root.canSendWork)
-            service.work("prompt", { id: service.selectedSession.id, prompt: service.workDraft });
+        else root.sendWork();
     } autoRepeat: false }
     PanelHeader {
         title: ({ ask: "AI Ask", work: "AI Work", history: "Ask history", settings: "AI settings" })[service.mode] || "AI"
@@ -81,24 +94,34 @@ AdaptivePanel {
         }
     }
     HintText { visible: about.selected; text: about.detail }
-    RowLayout {
+    GridLayout {
+        id: navigation
         Layout.fillWidth: true
-        ActionButton { text: "Ask"; selected: service.mode === "ask"; Accessible.selected: selected; showShortcut: true; hintShortcut: "Alt+A"; onClicked: { service.mode = "ask"; root.focusInitial(); } }
-        ActionButton { text: "Work"; selected: service.mode === "work"; Accessible.selected: selected; showShortcut: true; hintShortcut: "Alt+W"; onClicked: { service.mode = "work"; root.focusInitial(); } }
-        ActionButton {
-            objectName: "ai-history"; text: "History"; selected: service.mode === "history"
-            Accessible.selected: selected; showShortcut: true; hintShortcut: "Alt+H"; onClicked: service.mode = "history"
+        columns: width >= tabs.implicitWidth + connection.implicitWidth + columnSpacing ? 2 : 1
+        RowLayout {
+            id: tabs
+            readonly property bool shortcuts: navigation.width >= 440
+            ActionButton { text: "Ask"; selected: service.mode === "ask"; Accessible.selected: selected; showShortcut: tabs.shortcuts; hintShortcut: "Alt+A"; onClicked: { service.mode = "ask"; root.focusInitial(); } }
+            ActionButton { text: "Work"; selected: service.mode === "work"; Accessible.selected: selected; showShortcut: tabs.shortcuts; hintShortcut: "Alt+W"; onClicked: { service.mode = "work"; root.focusInitial(); } }
+            ActionButton {
+                objectName: "ai-history"; text: "History"; selected: service.mode === "history"
+                Accessible.selected: selected; showShortcut: tabs.shortcuts; hintShortcut: "Alt+H"; onClicked: service.mode = "history"
+            }
+            ActionButton { id: settingsButton; objectName: "ai-settings"; text: "Settings"; selected: service.mode === "settings"; Accessible.selected: selected; onClicked: service.mode = "settings" }
         }
-        ActionButton { id: settingsButton; objectName: "ai-settings"; text: "Settings"; selected: service.mode === "settings"; Accessible.selected: selected; onClicked: service.mode = "settings" }
-        Label {
-            objectName: "ai-connection-status"
-            text: service.statusLabel + (service.stale ? " · cached results" : "")
-            color: service.connected && service.models.length ? Theme.good : service.connected ? Theme.accent : Theme.muted
-            font.pixelSize: Theme.supportSize; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
-        }
-        Label {
-            text: service.lastSynced ? "· " + Qt.formatDateTime(new Date(service.lastSynced), "HH:mm") : ""
-            color: Theme.muted; font.pixelSize: 11
+        RowLayout {
+            id: connection
+            Layout.alignment: navigation.columns === 1 ? Qt.AlignLeft : Qt.AlignRight
+            Label {
+                objectName: "ai-connection-status"
+                text: service.statusLabel + (service.stale ? " · cached results" : "")
+                color: service.connected && service.models.length ? Theme.good : service.connected ? Theme.accent : Theme.muted
+                font.pixelSize: Theme.supportSize
+            }
+            Label {
+                text: service.lastSynced ? "· " + Qt.formatDateTime(new Date(service.lastSynced), "HH:mm") : ""
+                color: Theme.muted; font.pixelSize: Theme.supportSize
+            }
         }
     }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
@@ -224,16 +247,14 @@ AdaptivePanel {
                 onClicked: service.newQuestion()
             }
         }
-        ListView {
+        PanelList {
             id: conversation
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: count ? Math.max(135, Math.min(300, contentHeight)) : 100
-            clip: true; spacing: 12
+            minimumHeight: 135; maximumHeight: 300; emptyHeight: 100
+            spacing: 12
             model: service.chat.messages
             property bool followTail: true
             onMovementEnded: followTail = atYEnd
             onContentHeightChanged: if (followTail) Qt.callLater(() => conversation.positionViewAtEnd())
-            Controls.ScrollBar.vertical: ScrollHandle {}
             delegate: ColumnLayout {
                 required property var modelData
                 width: conversation.width - 12; spacing: 4
@@ -270,7 +291,7 @@ AdaptivePanel {
                 objectName: "ai-prompt"
                 text: service.draft
                 onTextChanged: if (activeFocus && text !== service.draft) {
-                    service.pendingSubmit = false; service.pendingLaunch = null; service.draft = text;
+                    service.pendingLaunch = null; service.draft = text;
                 }
                 placeholderText: "Ask a question…"
                 Accessible.name: "AI question"
@@ -323,8 +344,8 @@ AdaptivePanel {
                 Layout.fillWidth: true; placeholderText: "Find an OpenCode session…"
                 text: root.workSearch
                 onTextChanged: if (activeFocus) root.workSearch = text
-                Keys.onDownPressed: { workList.currentIndex = Math.min(workList.count - 1, workList.currentIndex + 1); }
-                Keys.onUpPressed: { workList.currentIndex = Math.max(0, workList.currentIndex - 1); }
+                Keys.onDownPressed: Focus.row(workList, workList.currentIndex + 1)
+                Keys.onUpPressed: Focus.row(workList, workList.currentIndex - 1)
                 Keys.onReturnPressed: event => {
                     if (!event.isAutoRepeat && !root.creating && service.canWork && !service.workBusy && root.filtered[workList.currentIndex])
                         service.work("open", { id: root.filtered[workList.currentIndex].id });
@@ -356,35 +377,23 @@ AdaptivePanel {
             }
             Label { Layout.fillWidth: true; color: Theme.muted; wrapMode: Text.WordWrap; text: "Creation does not run a prompt. Project instructions and OpenCode permissions apply when work begins."; font.pixelSize: 11 }
         }
-        ListView {
+        PanelList {
             id: workList
             objectName: "ai-work-list"
             visible: !root.creating
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: count ? Math.min(320, Math.max(118, count * 69 - spacing)) : 115
-            model: root.filtered; currentIndex: 0; clip: true; spacing: 5
-            Controls.ScrollBar.vertical: ScrollHandle {}
+            rowHeight: 64; minimumHeight: 118; maximumHeight: 320; emptyHeight: 115
+            model: root.filtered; currentIndex: 0; spacing: 5
             onCurrentIndexChanged: if (root.filtered[currentIndex]) service.selectedSession = root.filtered[currentIndex]
-            delegate: ActionButton {
-                required property var modelData
-                required property int index
-                id: sessionRow
-                width: workList.width - 10; implicitHeight: 64
-                text: modelData.title
+            delegate: SessionRow {
+                objectName: "ai-work-session-" + modelData.id
                 selected: service.selectedSession?.id === modelData.id
-                Accessible.selected: selected
+                status: modelData.status
+                statusColor: status === "Needs attention" || status === "Failed" ? Theme.dangerText
+                    : status === "Working" ? Theme.accent : Theme.muted
+                directory: true
+                detail: modelData.directory
                 Accessible.description: modelData.status + ". " + modelData.directory
-                onClicked: { workList.currentIndex = index; service.selectedSession = modelData; }
-                Keys.onDownPressed: Focus.row(workList, index + 1)
-                Keys.onUpPressed: Focus.row(workList, index - 1)
-                contentItem: ColumnLayout {
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label { text: modelData.title; Layout.fillWidth: true; color: sessionRow.selected ? Theme.accent : Theme.text; font.weight: Font.Medium }
-                        Label { text: modelData.status; color: modelData.status === "Needs attention" || modelData.status === "Failed" ? Theme.dangerText : modelData.status === "Working" ? Theme.accent : Theme.muted; font.pixelSize: Theme.supportSize }
-                    }
-                    Label { text: modelData.directory; elide: Text.ElideMiddle; color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.supportSize; Layout.fillWidth: true }
-                }
+                onClicked: { workList.currentIndex = index; root.selectWork(modelData); }
             }
             EmptyState {
                 anchors.centerIn: parent; width: parent.width; visible: workList.count === 0
@@ -392,8 +401,12 @@ AdaptivePanel {
                 detail: root.workSearch ? "Search by title or project directory." : "New work creates a session without sending instructions."
             }
         }
+        HintText {
+            visible: !root.creating && root.needsDestination
+            text: "Draft kept. Select a session to use these instructions, then press Send."
+        }
         Label {
-            visible: !root.creating && !!service.selectedSession
+            visible: !root.creating && !!service.selectedSession && !root.needsDestination
             Layout.fillWidth: true; color: Theme.muted; font.pixelSize: Theme.secondarySize; wrapMode: Text.Wrap; elide: Text.ElideNone
             text: service.selectedSession ? "Send to: " + service.selectedSession.title + "   " + service.selectedSession.status
                 + (service.selectedSession.model ? "   " + service.selectedSession.model.providerID + " / " + service.selectedSession.model.id : "") : ""
@@ -405,8 +418,8 @@ AdaptivePanel {
             TextEditor {
                 objectName: "ai-work-prompt"
                 placeholderText: "Instructions for the selected session…"
-                text: service.workDraft; Accessible.name: "OpenCode session instructions"
-                onTextChanged: if (activeFocus && text !== service.workDraft) service.workDraft = text
+                text: service.workDraft.text; Accessible.name: "OpenCode session instructions"
+                onTextChanged: if (activeFocus && text !== service.workDraft.text) root.editWork(text)
             }
         }
         RowLayout {
@@ -416,8 +429,8 @@ AdaptivePanel {
                 objectName: "ai-work-send"
                 text: service.workBusy ? "Working…" : "Send"; enabled: root.canSendWork
                 primary: true; showShortcut: true; hintShortcut: "Ctrl+Enter"
-                disabledHint: !service.canWork ? "Connect to OpenCode first." : service.workBusy ? "Wait for the current request." : !service.selectedSession ? "Select a session first." : "Enter instructions first."
-                onClicked: service.work("prompt", { id: service.selectedSession.id, prompt: service.workDraft })
+                disabledHint: !service.canWork ? "Connect to OpenCode first." : service.workBusy ? "Wait for the current request." : root.needsDestination ? "Select a session first." : "Enter instructions first."
+                onClicked: root.sendWork()
             }
             Item { Layout.fillWidth: true }
             ActionButton { text: "Open in OpenCode ↗"; enabled: service.canWork && !!service.selectedSession && !service.workBusy; onClicked: service.work("open", { id: service.selectedSession.id }) }

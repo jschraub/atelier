@@ -30,9 +30,13 @@ QtObject {
         ownsNetworkBusy = false;
         timeout.stop();
     }
-    function fail(message) { reset(); shell.message = message; }
+    readonly property bool ownsLauncher: shell.panel === "launcher" && shell.launcherRequest === pendingLauncherRequest
+    function fail(message) {
+        if (ownsLauncher) shell.message = message;
+        reset();
+    }
     function finish() {
-        const closeLauncher = shell.panel === "launcher" && shell.launcherRequest === pendingLauncherRequest;
+        const closeLauncher = ownsLauncher;
         reset();
         if (closeLauncher) shell.close();
     }
@@ -77,8 +81,8 @@ QtObject {
                     shell.networkBusy = true;
                 }
                 backendPending = ++sequence;
-                shell.send("command-control", { id: row.id, value: row.value,
-                    uuid: row.uuid, requestId: backendPending });
+                if (!shell.send("command-control", { id: row.id, value: row.value,
+                    uuid: row.uuid, requestId: backendPending })) reset();
             } else if (row.native === "quiet") {
                 if (!shell.notificationService) { fail("Notification service unavailable."); return; }
                 shell.notificationService.dnd = row.value;

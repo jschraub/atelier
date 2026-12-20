@@ -1,8 +1,6 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
-import "Focus.js" as Focus
 import "Commands.js" as Commands
 
 AdaptivePanel {
@@ -221,40 +219,24 @@ AdaptivePanel {
             showShortcut: true; hintShortcut: "Alt+H"; onClicked: root.toggleHidden()
         }
     }
-    ListView {
+    PanelList {
         id: list
         objectName: "command-results"
-        Layout.preferredHeight: count ? Math.min(416, count * 70 - spacing) : 114
-        Layout.fillWidth: true; Layout.fillHeight: true
-        clip: true; spacing: 4
+        rowHeight: 66; maximumHeight: 416; emptyHeight: 114
         model: root.filtered
         currentIndex: 0
         boundsBehavior: Flickable.StopAtBounds
-        Controls.ScrollBar.vertical: ScrollHandle {}
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-        delegate: Controls.AbstractButton {
+        delegate: PanelRow {
             id: row
-            required property var modelData
-            required property int index
             objectName: "command-" + index
-            focusPolicy: Qt.StrongFocus
             Accessible.name: modelData.name
             Accessible.description: modelData.description + (modelData.kind === "file" ? ". Alt+P reveals in Thunar. Alt+Right opens file actions."
                 : modelData.panel ? ". Alt+P opens the associated panel." : "")
-            Accessible.selected: index === list.currentIndex
             onActiveFocusChanged: if (activeFocus) list.currentIndex = index
-            width: list.width; height: 66
-            hoverEnabled: true
+            width: list.width
             onClicked: root.activate(modelData)
-            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) root.activate(modelData); }
-            Keys.onEnterPressed: event => { if (!event.isAutoRepeat) root.activate(modelData); }
             onHoveredChanged: if (hovered) list.currentIndex = index
-            Keys.onDownPressed: Focus.row(list, index + 1)
-            Keys.onUpPressed: Focus.row(list, index - 1)
-            background: Rectangle {
-                radius: 9; color: row.index === list.currentIndex ? Theme.raised : "transparent"
-                border.width: row.visualFocus ? 1 : 0; border.color: Theme.accent
-            }
             contentItem: RowLayout {
                 spacing: 12
                 CommandIcon {

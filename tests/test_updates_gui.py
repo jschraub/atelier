@@ -95,7 +95,9 @@ class UpdatesGuiTest(unittest.TestCase):
                     self.assertGreater(current['panelHeight'], 500)
                     self.assertTrue(any('Checkout revision' in text for text in current['text']))
                     ipc('key', 'Alt+I')
-                    current = wait_for(lambda s: not any('Checkout revision' in text for text in s['text']))
+                    current = wait_for(lambda s: s['panelHeight'] < 360
+                                       and not any('Checkout revision' in text for text in s['text']))
+                    self.assertEqual(current['focused'], 'updates-details-toggle')
                     self.assertFalse(any('component-0' == text for text in current['text']))
                     self.assertEqual([json.loads(line)['action'] for line in record.read_text().splitlines()], ['status'])
                     return

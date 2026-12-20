@@ -210,7 +210,28 @@ The inhibitor now lives at `~/.local/bin/dotfiles-keep-awake.sh`, provided by
 
 ## Structure and maintenance
 
+- The shell rejects actions until the system adapter reports its first state.
+  On reconnect it requests fresh data for the visible launcher, shortcuts or
+  network panel. It never stores actions or credentials for later dispatch.
+  If the adapter stops mid-operation, inspect the result before trying again.
+- Launcher actions carry the originating query generation. Results from an
+  earlier query or a closed launcher cannot dismiss the current launcher.
 - `shell.qml`: state/IPC coordination and shell-owned backend lifetime.
+- `Commands.js` builds launcher controls from current device and service state.
+  Each group derives its own labels, targets and availability. Building search
+  results never activates a control.
+- `PanelRegistry.js`: immutable panel IDs, accessible names, placement, widths
+  and launcher search metadata. IPC accepts only registered IDs. `MenuWindow.qml`
+  maps each ID to a QML component and reads the loaded panel's `panelHeight`.
+- `RequestWorker.qml`: shared JSON-lines transport for Battery, Displays,
+  Desktop health and Updates. Each service binds `opened` to the active panel.
+  Opening reads status. Closing stops polling and rejects new mutations while
+  allowing an outstanding operation to finish. Reopening a busy service keeps
+  that request in flight. No request queue survives a disconnect.
+- Each service validates its own response data and controls which actions are
+  allowed. Battery polls every 15 seconds, Displays every 3 seconds and Updates
+  every 8 seconds during an update or terminal session. Health refreshes on
+  open or explicit request. AI and Clipboard keep their own protocols.
 - `Bar.qml`, `MenuWindow.qml`: output-aware surfaces and placement.
 - `BarControls.qml`: compact, content-sized right-side controls and state styling.
 - Feature panels: independently styled QML components; no fake Wofi rows/markup.
@@ -220,6 +241,8 @@ The inhibitor now lives at `~/.local/bin/dotfiles-keep-awake.sh`, provided by
   and ordinary button clicks remain available through the wheel-only overlay.
 - `Theme.qml`, `Label.qml`, `ActionButton.qml`, `SearchField.qml`: shared visuals.
 - `NotificationService.qml`: native freedesktop notification service and policy.
+  Clear all removes the batch from history before dismissing live notifications.
+  A close callback applies only to the live notification that emitted it.
 - `backend.py`: allowlisted JSON-lines adapter for Gio, Lua Hyprland IPC, nmcli,
   wpctl and the existing inhibitor. Hyprland socket events update focus/workspaces
   promptly; slower system status is refreshed separately on a two-second cadence

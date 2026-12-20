@@ -526,9 +526,9 @@ def action(request):
 
 
 def handle(request):
-    power_choice = {"choice": request.get("choice")} if request.get("action") == "power" else {}
-    if request.get("action") == "command-control":
-        power_choice["requestId"] = request.get("requestId")
+    context = {"choice": request.get("choice")} if request.get("action") == "power" else {}
+    if type(request.get("requestId")) is int:
+        context["requestId"] = request["requestId"]
     try:
         action(request)
         if request.get("action") in ("volume-step", "mute", "mic-mute"):
@@ -536,11 +536,11 @@ def handle(request):
             value = audio_state("@DEFAULT_AUDIO_SOURCE@" if mic else "@DEFAULT_AUDIO_SINK@")
             if value:
                 emit("osd", {"kind": "microphone" if mic else "volume", **value})
-        emit("result", {"action": request.get("action"), "ok": True, **power_choice})
+        emit("result", {"action": request.get("action"), "ok": True, **context})
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, ImportError) as error:
         # CalledProcessError's repr includes argv; don't expose request payloads.
         message = str(error) if isinstance(error, ValueError) else "Action failed. Check the service or use advanced settings."
-        emit("result", {"action": request.get("action"), "ok": False, "message": message, **power_choice})
+        emit("result", {"action": request.get("action"), "ok": False, "message": message, **context})
     finally:
         refresh = request.get("action") != "calculate"
         request.clear()  # including any password

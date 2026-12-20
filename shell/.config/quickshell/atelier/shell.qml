@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "PanelRegistry.js" as Registry
 
 ShellRoot {
     id: root
@@ -27,6 +28,7 @@ ShellRoot {
     property var lastApplication: ({})
     property var networks: ({ items: [], vpns: [], proton: false })
     property string panel: ""
+    onPanelChanged: launcherRequest++
     property string message: ""
     property bool networkBusy: false
     property var bootOptions: ({})
@@ -40,7 +42,8 @@ ShellRoot {
                              ? chosenScreen : focusedScreen()
     property var notificationService: notifications.item
     property bool ready: false
-    property var pending: []
+    readonly property var launcherActions: ["launch", "launch-action", "web-search", "copy-calculation"]
+    readonly property var networkActions: ["connect", "rescan", "wifi", "vpn"]
 
     function focusedScreen() {
         const monitors = state.monitors || [];
@@ -48,41 +51,35 @@ ShellRoot {
         return Quickshell.screens.find(s => monitor && s.name === monitor.name) || Quickshell.screens[0] || null;
     }
     function send(action, extra) {
-        const request = Object.assign({ action: action }, extra || {});
-        if (backend.running) backend.write(JSON.stringify(request) + "\n");
-        else pending = pending.concat([request]);
+        if (!ready || !backend.running) {
+            message = "System connection unavailable. No action was queued.";
+            return false;
+        }
+        const owner = launcherActions.includes(action) ? { requestId: launcherRequest } : {};
+        backend.write(JSON.stringify(Object.assign({}, extra, owner, { action })) + "\n");
+        if (networkActions.includes(action)) { networkBusy = true; message = ""; }
+        return true;
+    }
+    // Reconstruct reads from the visible panel. Never retain requests across restarts.
+    function refreshPanel() {
+        if (panel === "launcher") send("apps");
+        if (panel === "bindings") refreshBindings();
+        if (panel === "network") send("networks");
     }
     function open(name, output) {
+        if (!Registry.lookup(name)) return;
         chosenScreen = output || focusedScreen();
         panel = panel === name ? "" : name;
         message = "";
-        if (panel === "launcher") { send("apps"); commandPins.prepare(); }
-        if (panel === "bindings") {
-            bindingWindowAddress = lastApplication.address || "";
-            refreshBindings();
-        }
-        if (panel === "network") send("networks");
-        ai.visibility(panel === "ai");
+        if (panel === "launcher") commandPins.prepare();
+        if (panel === "bindings") bindingWindowAddress = lastApplication.address || "";
+        if (ready) refreshPanel();
         if (panel === "ai") ai.prepare(ai.mode, "", "", false, null);
-        updates.visibility(panel === "updates");
-        if (panel === "updates") updates.prepare();
-        batteryControls.visibility(panel === "battery");
-        if (panel === "battery") batteryControls.prepare();
-        displayControls.visibility(panel === "displays");
-        if (panel === "displays") displayControls.prepare();
-        healthChecks.visibility(panel === "health");
-        if (panel === "health") healthChecks.prepare();
-        if (panel !== "launcher") files.hide();
     }
     function showAI(mode, draft, query, submit, model) {
         chosenScreen = menuScreen;
         panel = "ai"; message = "";
-        files.hide();
         ai.prepare(mode || "ask", draft || "", query || "", !!submit, model);
-        updates.visibility(false);
-        batteryControls.visibility(false);
-        displayControls.visibility(false);
-        healthChecks.visibility(false);
     }
     function refreshBindings() {
         bindingContext = { tabs: [], tools: [], selected: "desktop" };
@@ -99,13 +96,17 @@ ShellRoot {
         message = "";
         send("power", { choice: choice });
     }
-    function close() { panel = ""; message = ""; files.hide(); ai.visibility(false); updates.visibility(false); batteryControls.visibility(false); displayControls.visibility(false); healthChecks.visibility(false); }
+    function close() { panel = ""; message = ""; }
     function receive(line) {
         try {
             const event = JSON.parse(line);
             switch (event.type) {
             case "state":
-                state = event.data; ready = true;
+                state = event.data;
+                if (!ready) {
+                    ready = true;
+                    refreshPanel();
+                }
                 if (state.window && state.window.address && state.window.class
                         && !["qs", "quickshell"].includes(state.window.class.toLowerCase()))
                     lastApplication = { address: state.window.address };
@@ -125,6 +126,8 @@ ShellRoot {
             case "notice": message = event.data; break;
             case "osd": if (root.panel !== "audio") osd.show(event.data.kind, event.data.percent, event.data.muted); break;
             case "result":
+                if (launcherActions.includes(event.data.action)
+                        && (panel !== "launcher" || event.data.requestId !== launcherRequest)) break;
                 if (event.data.action === "command-control") {
                     controlActions.backendResult(event.data);
                     break;
@@ -133,12 +136,15 @@ ShellRoot {
                     powerPending = "";
                     if (event.data.ok && panel === "power") close();
                 }
-                if (["connect", "rescan", "wifi", "vpn"].includes(event.data.action)) networkBusy = false;
+                if (networkActions.includes(event.data.action)) {
+                    networkBusy = false;
+                    if (panel !== "network") break;
+                }
                 if (!event.data.ok) message = event.data.message;
                 else {
-                    if (["connect", "rescan", "wifi", "vpn"].includes(event.data.action)) message = "";
+                    if (networkActions.includes(event.data.action)) message = "";
                     if (event.data.action === "wifi") send("networks");
-                    if (panel === "launcher" && ["launch", "launch-action", "web-search", "copy-calculation"].includes(event.data.action)) close();
+                    if (launcherActions.includes(event.data.action)) close();
                 }
                 break;
             }
@@ -147,10 +153,10 @@ ShellRoot {
     IpcHandler {
         target: "shell"
         function refreshKeepAwake(): void {
-            if (backend.running) root.send("refresh-awake");
+            if (root.ready) root.send("refresh-awake");
         }
         function toggle(name: string): void {
-            if (["launcher", "ai", "updates", "health", "battery", "displays", "bindings", "audio", "audioDevices", "bluetooth", "media", "tray", "network", "calendar", "notifications", "power", "clipboard", "sharing"].includes(name)) root.open(name);
+            root.open(name);
         }
         function showOsd(kind: string, percent: int, muted: bool): void { osd.show(kind, percent, muted); }
         function wallpaperReady(): bool {
@@ -179,33 +185,30 @@ ShellRoot {
         stdinEnabled: true
         running: true
         stdout: SplitParser { onRead: line => root.receive(line) }
-        stderr: SplitParser { onRead: line => console.warn("Atelier backend: " + line) }
-        onStarted: {
-            root.pending.forEach(request => backend.write(JSON.stringify(request) + "\n"));
-            root.pending = [];
-        }
+        stderr: SplitParser { onRead: console.warn("Atelier backend reported an error") }
         onExited: {
-            const pendingControl = controlActions.busy;
+            const pendingControl = controlActions.busy || root.networkBusy;
             controlActions.reset();
+            root.networkBusy = false;
             root.ready = false;
             root.bootOptions = {};
             root.message = root.powerPending
                 ? "Reboot connection interrupted; the result is unknown. Reopen Advanced options to check support. No reboot request will be retried."
                 : pendingControl ? "System connection interrupted; the action result is unknown. No action will be retried."
-                : "System connection interrupted. Retrying…";
+                : "System connection interrupted. Reopen the panel if needed.";
             root.powerPending = "";
             restartBackend.restart();
         }
     }
     Timer { id: restartBackend; interval: 2000; onTriggered: backend.running = true }
     CommandControls { id: controlActions; shell: root }
-    BatteryService { id: batteryControls }
-    DisplayService { id: displayControls }
+    BatteryService { id: batteryControls; opened: root.panel === "battery" }
+    DisplayService { id: displayControls; opened: root.panel === "displays" }
     PinService { id: commandPins }
-    HealthService { id: healthChecks }
+    HealthService { id: healthChecks; opened: root.panel === "health" }
     FileService { id: files; onOpened: if (root.panel === "launcher") root.close() }
     AIService { id: ai; shell: root }
-    UpdateService { id: updates }
+    UpdateService { id: updates; opened: root.panel === "updates" }
     Variants {
         model: root.testing ? [] : Quickshell.screens
         Bar {

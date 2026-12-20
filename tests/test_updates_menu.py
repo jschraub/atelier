@@ -78,6 +78,10 @@ class UpdatesMenuTest(unittest.TestCase):
                     time.sleep(.08)
                 self.assertEqual(max(state()['scroll'] or [0]), 0)
                 ipc('details')
+                # The Loader releases its item before the next layout pass.
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and state()['cardHeight'] != compact_height:
+                    time.sleep(.02)
                 self.assertEqual(state()['cardHeight'], compact_height)
                 self.assertTrue(state()['checkVisible'])
                 self.assertTrue(state()['refreshVisible'])

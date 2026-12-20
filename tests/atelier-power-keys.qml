@@ -24,6 +24,7 @@ ShellRoot {
                 return;
             }
             requests = requests.concat([{ action: action, choice: extra.choice }]);
+            return true;
         }
         function advancedPower(choice) {
             if (powerPending) return;

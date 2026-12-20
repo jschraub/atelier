@@ -235,7 +235,6 @@ AdaptivePanel {
             return;
         }
         if (!actionsModel.some(action => action.id === id)) return;
-        shell.send("power", { choice: id });
-        shell.close();
+        if (shell.send("power", { choice: id })) shell.close();
     }
 }

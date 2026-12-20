@@ -1,26 +1,28 @@
 import QtQuick
 import Quickshell.Io
+import "AIState.js" as AI
 
 QtObject {
     id: root
     required property var shell
-    property bool started: false
-    property bool initialized: false
-    property bool connected: false
-    property bool refreshing: false
-    property bool stale: false
-    property string connectionState: "idle"
-    property string liveState: "idle"
-    property string lastSynced: ""
-    property var connectionIssue: null
+    property var bridge: AI.initial()
+    readonly property var catalog: bridge.catalog
+    readonly property bool started: bridge.started
+    readonly property bool initialized: bridge.initialized
+    readonly property bool connected: catalog.connected
+    readonly property bool refreshing: !!AI.pending(bridge, "refresh")
+    readonly property bool stale: !!catalog.stale
+    readonly property string liveState: bridge.live
+    readonly property string lastSynced: catalog.checkedAt
+    readonly property var connectionIssue: catalog.issue
     property var actionIssue: null
     property string messageKind: "info"
     property string mode: "ask"
     property string draft: ""
-    property string workDraft: ""
+    property var workDraft: ({ text: "", sessionId: "" })
     property string filter: ""
     property var selectedModel: null
-    property var defaultModel: null
+    readonly property var defaultModel: catalog.defaultModel
     property var preferredModel: null
     property bool allowWeb: true
     property bool settingsAllowWeb: true
@@ -28,40 +30,32 @@ QtObject {
     property int settingsRetentionDays: 0
     property var history: ({ items: [], more: false, limited: false, filter: "active", checkedAt: "" })
     property var historyPlan: null
-    property bool historyBusy: false
-    property int historyRequest: 0
+    readonly property bool historyBusy: !!AI.pending(bridge, "history")
     property bool refreshHistory: false
     property var selectedSession: null
-    property var models: []
-    property var providers: []
-    property var projects: []
-    property var sessions: []
-    property var asks: []
+    readonly property var models: catalog.models
+    readonly property var providers: catalog.providers
+    readonly property var projects: catalog.projects
+    readonly property var sessions: catalog.sessions
+    readonly property var asks: catalog.asks
     property var chat: ({ messages: [] })
-    property bool askBusy: false
-    property bool workBusy: false
+    readonly property bool askBusy: !!AI.pending(bridge, "ask")
+    readonly property bool workBusy: !!AI.pending(bridge, "work")
     property string message: ""
-    property bool moreSessions: false
-    property bool attentionComplete: true
+    readonly property bool moreSessions: !!catalog.more
+    readonly property bool attentionComplete: catalog.attentionComplete !== false
     property int sequence: 0
-    property int askRequest: 0
-    property int workRequest: 0
-    property int refreshRequest: 0
-    property int loadRequest: 0
-    property int cancelRequest: 0
-    property var pendingRequests: ({})
+    readonly property int loadRequest: AI.pending(bridge, "load")?.id || 0
+    readonly property int cancelRequest: AI.pending(bridge, "cancel")?.id || 0
     property string restoreChatID: ""
     property string disconnectReason: ""
     signal workFinished(string action, bool ok)
-    property bool pendingSubmit: false
+    readonly property bool pendingSubmit: !!pendingLaunch
     property var pendingLaunch: null
-    property string pendingWorkDraft: ""
-    property string pendingAskDraft: ""
     readonly property var activeModel: selectedModel || defaultModel
     readonly property bool modelAvailable: !!activeModel && models.some(m =>
         m.id === activeModel.id && m.providerID === activeModel.providerID)
-    readonly property bool canAsk: started && initialized && connected && !refreshing
-        && !loadRequest && !restoreChatID && !historyBusy && modelAvailable
+    readonly property bool canAsk: !askBlocker
     readonly property bool canWork: started && initialized && connected && !refreshing && !historyBusy
     readonly property string statusLabel: !started ? "AI bridge offline" : refreshing ? "Checking OpenCode…"
         : !initialized ? "AI settings unavailable" : !connected ? "OpenCode unavailable"
@@ -82,18 +76,16 @@ QtObject {
         if (reloadHistory !== false && mode === "history") refreshHistory = true;
         if (!started) { begin(); return; }
         if (refreshing) return;
-        refreshing = true; connectionState = "checking";
-        refreshRequest = send(initialized ? "refresh" : "init");
+        send(initialized ? "refresh" : "init");
     }
     function startService() {
         if (!started || refreshing) return;
-        refreshing = true; connectionState = "checking";
         refreshHistory = mode === "history";
-        refreshRequest = send("start");
+        send("start");
     }
     function newQuestion() {
         if (askBusy || historyBusy || loadRequest || !connected) return;
-        pendingSubmit = false; pendingLaunch = null; restoreChatID = "";
+        pendingLaunch = null; restoreChatID = "";
         send("new"); // Keep an unsent draft. This only changes the conversation.
     }
     function openHistory() {
@@ -106,8 +98,7 @@ QtObject {
             message = "Finish the current AI action before changing history."; messageKind = "error"; return;
         }
         actionIssue = null; message = ""; messageKind = "info";
-        historyBusy = true; historyRequest = send(action, extra);
-        if (!historyRequest) historyBusy = false;
+        send(action, extra);
     }
     function cancelHistoryPlan() {
         if (historyBusy || !historyPlan) return;
@@ -118,27 +109,29 @@ QtObject {
         if (askBusy && connected && !cancelRequest) send("cancel");
     }
     function failConnection(reason) {
-        if (!draft && pendingAskDraft) draft = pendingAskDraft;
-        pendingAskDraft = ""; pendingWorkDraft = "";
-        pendingSubmit = false; pendingLaunch = null;
-        started = false; initialized = false; connected = false;
-        refreshing = false; stale = !!lastSynced; connectionState = "offline"; liveState = "idle";
-        askBusy = false; workBusy = false;
-        askRequest = 0; workRequest = 0; refreshRequest = 0; loadRequest = 0; cancelRequest = 0;
-        historyBusy = false; historyRequest = 0; historyPlan = null; refreshHistory = false;
-        pendingRequests = {};
+        if (!draft) draft = AI.pending(bridge, "ask")?.draft || "";
+        pendingLaunch = null; historyPlan = null; refreshHistory = false;
+        bridge = AI.disconnected(bridge);
         message = reason; messageKind = "error";
         actionIssue = { code: "bridge-offline", recovery: "refresh", message: reason };
     }
     function send(action, extra) {
         if (!started) { message = "AI bridge is starting or unavailable. No action was queued."; return 0; }
-        if (action === "load" && (askBusy || loadRequest)) return 0;
-        if (action === "cancel" && cancelRequest) return 0;
-        const id = ++sequence;
-        if (action !== "visible") pendingRequests[id] = { action: action };
-        if (action === "load") loadRequest = id;
-        if (action === "cancel") cancelRequest = id;
-        worker.write(JSON.stringify(Object.assign({ action: action, requestId: id }, extra || {})) + "\n");
+        if (action === "load" && askBusy) return 0;
+        const id = sequence + 1;
+        const snapshot = action === "ask" ? draft : action === "prompt" ? workDraft : null;
+        const next = AI.begin(bridge, id, action, snapshot);
+        if (!next) return 0;
+        const line = JSON.stringify(Object.assign({}, extra, { action, requestId: id }));
+        // The bridge drops oversized lines before decoding the request ID.
+        if (line.length > 150000) {
+            message = "AI request is too large. Shorten the draft before sending.";
+            messageKind = "error";
+            return 0;
+        }
+        sequence = id;
+        bridge = next;
+        worker.write(line + "\n");
         return id;
     }
     function prepare(tab, value, query, submit, model) {
@@ -146,43 +139,44 @@ QtObject {
         if (value) draft = value;
         if (model) selectedModel = model;
         if (!actionIssue) message = "";
-        pendingSubmit = !!submit && !!draft.trim();
-        pendingLaunch = pendingSubmit ? { draft: draft, model: model || selectedModel,
+        pendingLaunch = submit && value?.trim() ? { draft: value, model: model || selectedModel,
             usePreferences: !initialized && !model } : null;
         begin();
         if (initialized && pendingSubmit) submitPrepared();
-        if (started) send("visible", { visible: true });
     }
-    function visibility(visible) {
-        if (!visible) {
-            pendingSubmit = false; pendingLaunch = null;
+    readonly property bool opened: shell.panel === "ai"
+    onOpenedChanged: {
+        if (!opened) {
+            pendingLaunch = null;
             cancelHistoryPlan();
         }
-        if (started) send("visible", { visible: visible });
+        if (started) send("visible", { visible: opened });
     }
     function submitPrepared() {
-        if (!pendingSubmit || !pendingLaunch || shell.panel !== "ai" || refreshing || !initialized) return;
+        if (!pendingLaunch || !opened || refreshing || !initialized) return;
         const request = pendingLaunch;
-        pendingSubmit = false; pendingLaunch = null;
+        pendingLaunch = null;
         restoreChatID = ""; selectedModel = request.usePreferences ? preferredModel : request.model; draft = request.draft;
         submitAsk(true);
     }
     function submitAsk(fresh) {
         if (askBusy || !draft.trim()) return;
         if (!canAsk) { message = askBlocker; messageKind = "error"; return; }
-        message = ""; actionIssue = null; messageKind = "info"; askBusy = true;
-        pendingAskDraft = draft;
-        askRequest = send("ask", { prompt: draft, model: selectedModel, fresh: fresh === true });
-        if (askRequest) draft = "";
-        else askBusy = false;
+        message = ""; actionIssue = null; messageKind = "info";
+        if (send("ask", { prompt: draft, model: selectedModel, fresh: fresh === true })) draft = "";
     }
     function work(action, extra) {
         if (workBusy) return;
+        if (action === "prompt" && (mode !== "work" || !workDraft.text.trim()
+                || extra.prompt !== workDraft.text || extra.id !== workDraft.sessionId
+                || !AI.workDestination(workDraft, selectedSession, sessions))) {
+            message = "Select a session for these instructions before sending.";
+            messageKind = "error";
+            return;
+        }
         if (!canWork) { message = "Refresh the OpenCode connection first. No work action was queued."; messageKind = "error"; return; }
-        workBusy = true; message = ""; actionIssue = null; messageKind = "info";
-        pendingWorkDraft = action === "prompt" ? extra.prompt : "";
-        workRequest = send(action, extra);
-        if (!workRequest) workBusy = false;
+        message = ""; actionIssue = null; messageKind = "info";
+        send(action, extra);
     }
     function receive(line) {
         try {
@@ -196,21 +190,13 @@ QtObject {
                 settingsRetentionDays = retentionDays;
                 if (!initialized) {
                     selectedModel = data.model;
-                    initialized = true;
+                    bridge = Object.assign({}, bridge, { initialized: true });
                 }
                 break;
             case "catalog":
-                if (!data || !["models", "providers", "projects", "sessions"].every(key => Array.isArray(data[key])))
-                    throw new Error("Invalid catalog");
-                connected = data.connected === true; models = data.models; providers = data.providers;
-                defaultModel = data.defaultModel; asks = data.asks || [];
-                projects = data.projects; sessions = data.sessions;
-                moreSessions = !!data.more; attentionComplete = data.attentionComplete !== false;
-                stale = !!data.stale; lastSynced = data.checkedAt || lastSynced;
-                connectionState = connected ? "ready" : "offline";
-                connectionIssue = data.issue || (!connected ? { code: "unavailable", recovery: "start", message: data.message } : null);
+                bridge = AI.withCatalog(bridge, data);
                 if (selectedSession) selectedSession = sessions.find(s => s.id === selectedSession.id) || selectedSession;
-                if (!connected) { pendingSubmit = false; pendingLaunch = null; }
+                if (!connected) pendingLaunch = null;
                 if (data.message && !actionIssue) { message = data.message; messageKind = "error"; }
                 else if (connected && !actionIssue) { message = ""; messageKind = "info"; }
                 break;
@@ -226,78 +212,65 @@ QtObject {
                 history = data;
                 break;
             case "ask-history-plan":
-                if (data && (shell.panel !== "ai" || mode !== "history")) {
+                if (data && (!opened || mode !== "history")) {
                     historyPlan = null; send("history-cancel");
                 } else historyPlan = data;
                 break;
-            case "connection": connectionState = data.state; break;
-            case "live-status": liveState = data.state; break;
+            case "live-status": bridge = Object.assign({}, bridge, { live: data.state }); break;
             case "notice": message = data.message; messageKind = data.level || "info"; break;
-            case "ask-busy": if (data.busy || !askRequest) askBusy = data.busy; break;
-            case "work-busy": if (data.busy || !workRequest) workBusy = data.busy; break;
-            case "result":
-                const pending = pendingRequests[data.requestId];
-                if (!pending || pending.action !== data.action) break;
-                delete pendingRequests[data.requestId];
-                if (data.requestId === askRequest) {
-                    askBusy = false; askRequest = 0;
-                    if (!data.ok && !draft) draft = pendingAskDraft;
-                    pendingAskDraft = "";
-                }
-                if (data.requestId === workRequest) {
-                    workBusy = false; workRequest = 0;
-                    if (data.ok && data.action === "prompt" && workDraft === pendingWorkDraft) workDraft = "";
-                    pendingWorkDraft = "";
-                    workFinished(data.action, !!data.ok);
-                }
-                if (data.requestId === loadRequest) {
-                    loadRequest = 0;
-                    if (data.ok) restoreChatID = "";
-                }
-                if (data.requestId === cancelRequest) cancelRequest = 0;
-                if (data.requestId === historyRequest) {
-                    historyBusy = false; historyRequest = 0;
-                    if (!data.ok) historyPlan = null;
-                }
-                if (data.ok && data.action === "new") {
-                    actionIssue = null; message = "New conversation ready. Your draft was kept."; messageKind = "info";
-                }
-                if (data.requestId === refreshRequest) {
-                    refreshing = false; refreshRequest = 0;
-                    if (data.ok && connected) {
-                        if (actionIssue && actionIssue.code === "bridge-offline") {
-                            actionIssue = null; message = "Reconnected. No question or work action was resubmitted."; messageKind = "info";
-                        }
-                        if (pendingSubmit) Qt.callLater(root.submitPrepared);
-                        else if (!askBusy && (restoreChatID || mode === "ask" && chat.id))
-                            send("load", { id: restoreChatID || chat.id });
-                        if (mode === "history" && (refreshHistory || !history.checkedAt) && !historyBusy) {
-                            refreshHistory = false;
-                            historyAction("history-list", { reset: true, filter: history.filter });
-                        }
-                    } else { pendingSubmit = false; pendingLaunch = null; }
-                }
-                if (!data.ok) {
-                    pendingSubmit = false; pendingLaunch = null;
-                    message = data.message; messageKind = "error";
-                    actionIssue = data.issue || { code: "action-failed", recovery: "refresh", message: data.message };
-                }
-                break;
+            // Only a matching result ends a request, never an uncorrelated busy event.
+            case "result": finish(data); break;
             }
         } catch (error) {
             disconnectReason = "Invalid AI response. Drafts were kept. Reconnect to inspect the session; no prompt was retried.";
             failConnection(disconnectReason); worker.running = false;
         }
     }
+    function finish(result) {
+        const completion = AI.complete(bridge, result);
+        if (!completion) return;
+        bridge = completion.state;
+        const request = completion.request;
+        if (request.group === "work") {
+            if (request.action === "prompt") workDraft = AI.completedWork(workDraft, request.draft, result.ok);
+            workFinished(request.action, !!result.ok);
+        }
+        if (!result.ok) {
+            if (request.group === "ask" && !draft) draft = request.draft;
+            if (request.group === "history") historyPlan = null;
+            pendingLaunch = null;
+            message = result.message; messageKind = "error";
+            actionIssue = result.issue || { code: "action-failed", recovery: "refresh", message: result.message };
+            return;
+        }
+        if (request.action === "load") restoreChatID = "";
+        if (request.action === "new") {
+            actionIssue = null; message = "New conversation ready. Your draft was kept."; messageKind = "info";
+        }
+        if (request.group === "refresh") afterRefresh();
+    }
+    function afterRefresh() {
+        if (!connected) { pendingLaunch = null; return; }
+        if (actionIssue?.code === "bridge-offline") {
+            actionIssue = null; message = "Reconnected. No question or work action was resubmitted."; messageKind = "info";
+        }
+        if (pendingLaunch) Qt.callLater(root.submitPrepared);
+        else if (!askBusy && (restoreChatID || mode === "ask" && chat.id))
+            send("load", { id: restoreChatID || chat.id });
+        if (mode === "history" && (refreshHistory || !history.checkedAt) && !historyBusy) {
+            refreshHistory = false;
+            historyAction("history-list", { reset: true, filter: history.filter });
+        }
+    }
     property Process worker: Process {
         command: ["node", Qt.resolvedUrl("ai_bridge.mjs").toString().replace("file://", "")]
         stdinEnabled: true
         onStarted: {
-            root.started = true; root.refreshing = true; root.connectionState = "checking";
+            root.bridge = Object.assign({}, root.bridge, { started: true });
             root.restoreChatID = root.chat.id || "";
             root.refreshHistory = root.mode === "history";
-            root.refreshRequest = root.send("init");
-            root.send("visible", { visible: root.shell.panel === "ai" });
+            root.send("init");
+            root.send("visible", { visible: root.opened });
         }
         stdout: SplitParser { onRead: line => root.receive(line) }
         stderr: SplitParser { onRead: root.message = "AI bridge encountered an error. No request was retried." }
@@ -307,7 +280,7 @@ QtObject {
     }
     property Timer refreshTimer: Timer {
         interval: 15000; repeat: true
-        running: root.started && root.shell.panel === "ai"
+        running: root.started && root.opened
         onTriggered: if (!root.refreshing) root.refresh(false)
     }
     property Timer readWatchdog: Timer {

@@ -52,6 +52,20 @@ of changing audio, Bluetooth, power or sessions.
 Coverage includes:
 
 - AI and launcher keyboard workflows at 1×, 1.5× and 2×.
+- A disposable backend exits during a network operation. The production
+  dispatcher and menu card run offscreen to check visible feedback, busy-state
+  recovery, rejection of offline actions, read-only reconnect and late launcher replies.
+- The same fixture checks every registry entry has a QML component. It switches
+  between Battery, Displays, Health and Updates with recording helpers and
+  checks the order of status reads. A separate worker fixture injects stale,
+  duplicate and malformed replies, simulates an unavailable provider, and
+  checks that closing a panel suspends polling and blocks new mutations.
+- Node tests run `AIState.js` with overlapping requests, mismatched and duplicate
+  results, disconnects and identical edits to a submitted Work draft. The UI
+  fixture verifies that oversized Ask requests leave the editor usable.
+- Work drafts keep their session ID across filtering and catalog removal.
+  The UI and service both reject a mismatched destination. The AI status is
+  checked at content widths of 408, 568 and 780 logical pixels.
 - At those scales, the desktop fixture checks six bar widths from 480 to
   1440 logical pixels, workspace scrolling, Wi-Fi password clearing, sound
   focus, leap-day navigation, Do Not Disturb history and the painted OSD level.
@@ -101,7 +115,9 @@ Coverage includes:
   and audio-only receiver filtering. Real AirPlay capture is not run.
 - Offscreen tests load the sharing, clipboard and power panels in a floating
   test window. Fake services record pairing, stop, clipboard actions, keyboard
-  navigation and power requests. Wayland placement still requires a native test.
+  navigation and power requests. The Clipboard fixture checks that arrow keys
+  move the visible focus ring without copying and Return copies exactly once.
+  Wayland placement still requires a native test.
 - Command pins use isolated account-local persistence. Rendered keyboard tests
   cover pin/unpin, ordering and reconnect without replay at 1×, 1.5× and 2×.
 - Display controls use fake compositor responses, the actual Lua rule adapter
@@ -117,13 +133,15 @@ Coverage includes:
   popup-aware Tab traversal and accessible empty-state descriptions.
 - Fake notification cards at 1×, 1.5× and 2× check missing/broken image fallback,
   local PNG/file-URI icons and pixels in the actual header. They do not own the
-  notification service. Private-bus protocol checks cover icon-only replacement.
+  notification service. Private-bus protocol checks cover icon-only replacement
+  and a single history update when clearing live and expired notifications.
   Thunar-style missing content icons also check whole-card pixels, collapsed
   image space, compact/full cards and valid-to-missing image replacements.
   Private-bus checks confirm named `image-path` hints reach that content path.
 - Update-panel checks cover the compact summary and keyboard information toggle
   at 1×, 1.5× and 2×. The native menu regression loads 60 fake audit components
-  after opening, scrolls to the end and back, and checks that actions stay visible:
+  after opening, scrolls to the end and back, and checks that actions stay visible
+  and collapsing Details restores the original card height:
   `ATELIER_GUI_TESTS=1 python -B -m unittest discover -s tests -p test_updates_menu.py -v`.
   This test requires Wayland and never runs the real update helper.
 - Updater/setup fixtures allow generated Python bytecode only when the matching

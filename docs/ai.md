@@ -123,6 +123,16 @@ Metadata reads are bounded. A stalled bridge status request releases the UI
 after 45 seconds, preserving drafts and requiring explicit reconnection.
 Inference has no arbitrary short timeout. Interrupt remains explicit.
 
+`AIState.js` tracks outstanding requests and the last catalog. Busy indicators
+derive from pending requests. Only a result with the matching ID and action
+can complete a request. A disconnect clears all outstanding requests and marks
+the last synced catalog stale. A successful Work submission clears only the
+draft that was sent. Editing it while the request runs preserves the new draft.
+
+The bridge accepts up to 150,000 UTF-16 code units per JSON line, including
+metadata and escaping. Atelier checks the serialized request before dispatch
+and keeps oversized drafts available for editing.
+
 ### Managing Ask history
 
 Choose **History** or press **Alt+H** inside the AI panel.
@@ -166,6 +176,10 @@ out of the Work list.
 - **New work** chooses a known project or an absolute existing directory.
 - **Create session** creates it without running a prompt.
 - **Send** starts or steers the selected session, preserving its agent and model.
+  The first nonblank text binds the draft to that session. If a filter or
+  catalog refresh hides it, Atelier keeps the text and disables Send. Restore
+  the original session or click another session (Enter on a focused row) to
+  move the draft. Selecting a destination never sends instructions.
 - **Open in OpenCode** opens it in Ghostty.
 - **Interrupt** interrupts the selected agent. It does not undo edits or promise
   to terminate every background job.

@@ -1,4 +1,5 @@
 import test from "node:test";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, writeFile, stat, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +10,54 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { AIController, publicError, AIError, requireSupportedServer, text, sessionID, modelRef, ASK_PROFILE, ASK_PERMISSIONS, NO_TOOLS_PERMISSIONS, LEGACY_ASK_PROFILE } from "../shell/.config/quickshell/atelier/ai_core.mjs";
+
+const AI = vm.createContext({});
+const stateSource = await readFile(new URL("../shell/.config/quickshell/atelier/AIState.js", import.meta.url), "utf8");
+vm.runInContext(stateSource.replace(/^\.pragma library\s*/, ""), AI);
+
+test("AI completions release only the matching request, in any order", () => {
+    const ready = Object.freeze({ ...AI.initial(), started: true });
+    const asking = AI.begin(ready, 1, "ask", "draft");
+    Object.freeze(asking.requests);
+    const both = AI.begin(asking, 2, "refresh");
+    assert.equal(ready.requests.length, 0);
+    assert.equal(asking.requests.length, 1);
+    assert.equal(AI.begin(both, 3, "start"), null);
+    assert.equal(AI.begin(both, 3, "ask"), null);
+    assert.equal(AI.begin(both, 3, "visible"), both);
+    assert.equal(AI.complete(both, { requestId: 1, action: "refresh", ok: true }), null);
+    const reply = { requestId: 2, action: "refresh", ok: true };
+    assert.throws(() => AI.complete(both, { ...reply, ok: "false" }), /Invalid request result/);
+    const { state } = AI.complete(both, reply);
+    assert.equal(AI.complete(state, reply), null);
+    assert.equal(AI.pending(state, "ask").draft, "draft");
+    assert.equal(both.requests.length, 2);
+});
+
+test("disconnect keeps cached catalog but drops permission to dispatch or replay", () => {
+    const ready = { ...AI.initial(), started: true, initialized: true };
+    const catalog = { ...ready.catalog, connected: true, checkedAt: "2026-01-01T00:00:00Z", sessions: [{ id: "A" }] };
+    const busy = AI.begin(AI.withCatalog(ready, catalog), 1, "history-delete");
+    const offline = AI.disconnected(busy);
+    assert.equal(offline.catalog.sessions, catalog.sessions);
+    assert.equal(offline.catalog.stale, true);
+    assert.equal(offline.catalog.connected, false);
+    assert.equal(offline.requests.length, 0);
+    assert.equal(AI.begin(offline, 2, "prompt"), null);
+    assert.equal(AI.complete(offline, { requestId: 1, action: "history-delete", ok: true }), null);
+});
+
+test("only an acknowledged Work draft clears, even after identical edits", () => {
+    const a = { id: "A" }, b = { id: "B" };
+    const sent = Object.freeze(AI.editWork({ text: "" }, "Inspect", a));
+    const edited = AI.editWork(sent, "Inspect", b);
+    assert.equal(AI.workDestination(edited, b, [b]), false);
+    assert.equal(AI.workDestination(edited, a, [b]), false);
+    assert.equal(AI.workDestination(AI.selectWork(edited, b.id), b, [b]), true);
+    assert.equal(AI.completedWork(edited, sent, true), edited);
+    assert.equal(AI.completedWork(sent, sent, false), sent);
+    assert.equal(AI.completedWork(sent, sent, true).text, "");
+});
 
 test("only supported stable OpenCode releases pass service discovery", () => {
     for (const version of ["2.4.0", "2.4.1", "2.4.2", "2.5.1", "2.6.4", "2.10.0", "2.99.12"])

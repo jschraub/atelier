@@ -62,6 +62,10 @@ ShellRoot {
             fakeService.items = fakeService.allItems;
         }
         function search(text: string): void { find(menu.contentItem, "clipboard-search").text = text; }
+        function focusSelection(): void {
+            const list = find(menu.contentItem, "clipboard-list");
+            list.currentItem.forceActiveFocus(Qt.TabFocusReason);
+        }
         function key(name: string): void {
             menu.contentItem.Window.window.requestActivate();
             keyboard.keySequence(name);
@@ -78,6 +82,8 @@ ShellRoot {
             const image = find(menu.contentItem, "clipboard-selected-image");
             const details = find(menu.contentItem, "clipboard-preview-details");
             return JSON.stringify({ panel: fakeShell.panel, count: fakeService.count, matches: fakeService.items.length,
+                rowFocused: !!list?.currentItem?.visualFocus,
+                rowSelected: !!list?.currentItem?.Accessible.selected,
                 index: list ? list.currentIndex : -1, paused: fakeService.paused, copies: fakeService.copies,
                 expirySeconds: fakeService.expirySeconds,
                 selected: list && list.currentIndex >= 0 ? fakeService.items[list.currentIndex].id : "",

@@ -18,13 +18,18 @@ function history() {
         || item.archived === (historyFilter === "archived")), filter: historyFilter,
         more: historyMore, limited: false, checkedAt: "2026-11-29T12:00:00Z" });
 }
-function catalog(online) {
+function catalog(online, refreshed = false) {
+    const sessions = mode?.startsWith("work-") ? [
+        { id: "sesWork", title: "Fixture", directory: "/fixture", status: "Idle" },
+        { id: "sesOther", title: "Other", directory: "/other", status: "Idle" }
+    ] : [];
     emit("catalog", { connected: online, models: online && mode !== "no-models" ? [model] : [],
         defaultModel: online && mode !== "no-models" ? model : null,
         checkedAt: online ? "2026-11-29T12:00:00Z" : "", stale: false,
         message: online ? "" : "OpenCode unavailable. No question was submitted.",
         issue: online ? null : { code: "service-offline", recovery: "start", message: "OpenCode unavailable." },
-        asks: [], sessions: [], projects: [], providers: [] });
+        asks: [], sessions: refreshed && mode === "work-removed" ? sessions.slice(1) : sessions,
+        projects: [], providers: [] });
 }
 for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
@@ -36,7 +41,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         catalog(!["offline", "recover"].includes(mode));
         if (mode === "live-disconnect") emit("live-status", { state: "disconnected" });
     } else if (["refresh", "start"].includes(request.action)) {
-        catalog(mode !== "offline");
+        catalog(mode !== "offline", true);
         emit("live-status", { state: "live" });
     } else if (request.action === "load") {
         emit("chat", { id: request.id, model, messages: [

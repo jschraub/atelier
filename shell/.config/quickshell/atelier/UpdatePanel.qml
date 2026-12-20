@@ -17,7 +17,7 @@ Item {
         || (!!setup.matrix_update && setup.matrix_update.state === "DRIFT")
     readonly property bool needsSetup: !!counts.DRIFT || (setup.retired_installed || []).length > 0
         || (setup.manual || []).length > 0 || (setup.repair_items || []).length > 0
-    property bool detailsVisible: false
+    readonly property bool detailsVisible: detailsButton.expanded
     property bool waitingForFocus: true
     readonly property int panelHeight: Math.ceil(layout.implicitHeight) + 40
     readonly property string unavailable: updating ? "Finish the active review or update first."
@@ -33,12 +33,10 @@ Item {
         else if (header.refreshButton.enabled) { header.refreshButton.forceActiveFocus(Qt.TabFocusReason); waitingForFocus = false; }
         else detailsButton.forceActiveFocus(Qt.TabFocusReason);
     }
-    function toggleDetails() {
+    onDetailsVisibleChanged: {
         waitingForFocus = false;
-        detailsVisible = !detailsVisible;
         if (!detailsVisible && scroll.contentItem) scroll.contentItem.contentY = 0;
     }
-    Shortcut { sequence: "Alt+I"; autoRepeat: false; onActivated: { root.toggleDetails(); detailsButton.forceActiveFocus(Qt.ShortcutFocusReason); } }
     Shortcut { sequence: "Alt+C"; enabled: checkButton.enabled; autoRepeat: false; onActivated: service.check() }
     Shortcut { sequence: "Alt+U"; enabled: updateButton.visible && updateButton.enabled; autoRepeat: false; onActivated: service.update() }
     Shortcut { sequence: "Alt+S"; enabled: applyButton.visible && applyButton.enabled; autoRepeat: false; onActivated: service.applySetup() }
@@ -57,15 +55,13 @@ Item {
             onBusyChanged: if (!busy && root.waitingForFocus) Qt.callLater(root.focusInitial)
             onRefreshRequested: service.refresh()
             Label { text: root.setup.machine || root.status.machine || ""; color: Theme.muted; font.pixelSize: Theme.supportSize; Layout.maximumWidth: 160 }
-            ActionButton {
+            DetailsButton {
                 id: detailsButton
                 objectName: "updates-details-toggle"
-                text: (selected ? Icons.expand : Icons.forward) + "  Details"
-                accessibleToggle: true; selected: root.detailsVisible
+                label: "Details"
                 Accessible.name: root.detailsVisible ? "Hide update details" : "Show update details"
                 hint: "Revisions, component checks and diagnostic details"
-                showShortcut: true; hintShortcut: "Alt+I"
-                onClicked: root.toggleDetails()
+                hintShortcut: "Alt+I"
             }
         }
         Controls.ScrollView {
@@ -169,6 +165,7 @@ Item {
                 }
                 Loader {
                     active: root.detailsVisible
+                    visible: active
                     Layout.fillWidth: true
                     sourceComponent: ColumnLayout {
                         spacing: 12

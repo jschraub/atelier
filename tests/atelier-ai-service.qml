@@ -10,7 +10,7 @@ ShellRoot {
         id: fake
         property var aiService: service
         property string panel: "ai"
-        function close() { fake.panel = ""; service.visibility(false); }
+        function close() { fake.panel = ""; }
     }
     Atelier.AIService { id: service; shell: fake }
     FloatingWindow {
@@ -42,16 +42,30 @@ ShellRoot {
             if (item) { item.forceActiveFocus(Qt.TabFocusReason); Focus.reveal(item); }
         }
         function ask(): void { service.submitAsk(); }
+        function oversized(): bool {
+            const text = "x".repeat(150000);
+            service.draft = text;
+            service.submitAsk();
+            const retained = !service.askBusy && service.draft === text && service.message.includes("too large");
+            service.draft = "";
+            return retained;
+        }
         function newQuestion(): void { service.newQuestion(); }
-        function work(question: string): void {
-            service.mode = "work"; service.workDraft = question;
-            service.work("prompt", { id: "sesWork", prompt: question });
+        function compose(question: string): void {
+            service.mode = "work";
+            service.selectedSession = service.sessions[0];
+            panel.editWork(question);
+        }
+        function sendWork(): void { panel.sendWork(); }
+        function wrongTarget(): void {
+            service.work("prompt", { id: "sesOther", prompt: service.workDraft.text });
         }
         function status(): string {
             return JSON.stringify({ started: service.started, initialized: service.initialized,
                 connected: service.connected, busy: service.askBusy, chat: service.chat,
                 draft: service.draft, pending: service.pendingSubmit, message: service.message,
-                workDraft: service.workDraft, workBusy: service.workBusy,
+                workDraft: service.workDraft.text, workBusy: service.workBusy,
+                workOwner: service.workDraft.sessionId, canSendWork: panel.canSendWork,
                 refreshing: service.refreshing, canAsk: service.canAsk,
                 issue: service.actionIssue || service.connectionIssue,
                 live: service.liveState, restoring: service.restoreChatID,

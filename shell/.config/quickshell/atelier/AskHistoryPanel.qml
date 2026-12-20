@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as Controls
 import "Focus.js" as Focus
 
 ColumnLayout {
@@ -67,43 +66,26 @@ ColumnLayout {
         text: (root.query ? root.filtered.length + " of " : "") + (history.items || []).length + " loaded · Titles only · Stored in OpenCode"
             + (history.checkedAt ? " · Read at " + Qt.formatDateTime(new Date(history.checkedAt), "HH:mm") : "")
     }
-    ListView {
+    PanelList {
         id: list
         objectName: "ask-history-list"
         visible: !root.reviewing
-        Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: count ? Math.min(340, count * 69 - spacing) : 116
-        model: root.filtered; clip: true; spacing: 5
+        rowHeight: 64; maximumHeight: 340; emptyHeight: 116
+        model: root.filtered; spacing: 5
         currentIndex: root.filtered.findIndex(item => item.id === root.selectedID)
-        Controls.ScrollBar.vertical: ScrollHandle {}
-        delegate: ActionButton {
-            required property var modelData
-            required property int index
+        delegate: SessionRow {
             objectName: "ask-history-row-" + index
-            width: list.width - 10; implicitHeight: 64
-            Accessible.selected: selected
             selected: root.selectedID === modelData.id
             enabled: !root.reviewing && !service.historyBusy
-            text: modelData.title
-            Accessible.description: root.date(modelData.updated) + (modelData.archived ? ". Archived" : "")
+            status: root.date(modelData.updated)
+            detail: (modelData.archived ? "Archived" : "Recent")
+                + (modelData.active ? " · Running" : "") + (!modelData.managed ? " · Custom policy; use OpenCode" : "")
+                + (service.retentionDays > 0 && modelData.updated > 0
+                   && Date.now() - modelData.updated > service.retentionDays * 86400000 ? " · Older than retention" : "")
+            detailColor: modelData.active ? Theme.accent : Theme.muted
+            Accessible.description: status + (modelData.archived ? ". Archived" : "")
             onClicked: root.selectedID = modelData.id
             onActiveFocusChanged: if (activeFocus) root.selectedID = modelData.id
-            Keys.onDownPressed: Focus.row(list, index + 1)
-            Keys.onUpPressed: Focus.row(list, index - 1)
-            contentItem: ColumnLayout {
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: modelData.title; color: root.selectedID === modelData.id ? Theme.accent : Theme.text; Layout.fillWidth: true; font.weight: Font.Medium }
-                    Label { text: root.date(modelData.updated); color: Theme.muted; font.pixelSize: Theme.supportSize }
-                }
-                Label {
-                    text: (modelData.archived ? "Archived" : "Recent")
-                        + (modelData.active ? " · Running" : "") + (!modelData.managed ? " · Custom policy; use OpenCode" : "")
-                        + (service.retentionDays > 0 && modelData.updated > 0
-                           && Date.now() - modelData.updated > service.retentionDays * 86400000 ? " · Older than retention" : "")
-                    color: modelData.active ? Theme.accent : Theme.muted; font.pixelSize: Theme.supportSize; Layout.fillWidth: true
-                }
-            }
         }
         EmptyState {
             anchors.centerIn: parent; width: parent.width

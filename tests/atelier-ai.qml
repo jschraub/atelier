@@ -15,7 +15,7 @@ ShellRoot {
         id: service
         property string mode: "ask"
         property string draft: ""
-        property string workDraft: ""
+        property var workDraft: ({ text: "", sessionId: "" })
         property string filter: ""
         property var selectedModel: null
         property var defaultModel: ({ id: "fixture", providerID: "local" })
@@ -83,7 +83,8 @@ ShellRoot {
         color: Atelier.Theme.panel
         Atelier.AIPanel {
             id: panel
-            anchors { fill: parent; margins: 20 }
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 20 }
+            width: 780
             shell: fake
             Component.onCompleted: focusInitial()
         }
@@ -97,8 +98,9 @@ ShellRoot {
             keyboard.keySequence(sequence);
         }
         function draft(value: string): void { service.draft = value; }
-        function followup(value: string): void { service.workDraft = value; }
+        function followup(value: string): void { panel.editWork(value); }
         function filter(value: string): void { panel.workSearch = value; }
+        function resize(contentWidth: int): void { panel.width = contentWidth; }
         function busy(): void { service.askBusy = true; service.workBusy = true; }
         function newWork(): void { panel.creating = true; }
         function workResult(action: string, ok: bool): void { service.workFinished(action, ok); }
@@ -112,8 +114,12 @@ ShellRoot {
             if (found) keyboard.mouseClick(found, found.width / 2, found.height / 2);
         }
         function status(): string {
+            const connection = find(panel, "ai-connection-status");
             return JSON.stringify({ mode: service.mode, draft: service.draft, requests: service.requests,
+                width: panel.width, statusFits: !connection.truncated && connection.width > 0
+                    && connection.mapToItem(panel, connection.width, 0).x <= panel.width + 1,
                 panelHeight: panel.panelHeight, pinned: !!panel.pinned,
+                canSendWork: panel.canSendWork, workDraft: service.workDraft,
                 selected: service.selectedSession ? service.selectedSession.id : "", creating: panel.creating,
                 panel: fake.panel, focused: window.contentItem.Window.activeFocusItem
                     ? window.contentItem.Window.activeFocusItem.objectName : "",

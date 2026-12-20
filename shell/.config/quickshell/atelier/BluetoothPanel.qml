@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell.Bluetooth
 import "Focus.js" as Focus
@@ -23,6 +22,7 @@ AdaptivePanel {
         ownedScan = null;
         scanTimeout.stop();
     }
+    readonly property string progress: !pendingDevice ? "" : pendingConnected ? "Connecting Bluetooth device…" : "Disconnecting Bluetooth device…"
     Component.onDestruction: stopScan()
     onAdapterChanged: stopScan()
     Timer { id: scanTimeout; interval: 20000; onTriggered: root.stopScan() }
@@ -81,20 +81,19 @@ AdaptivePanel {
             }
         }
         Item { Layout.fillWidth: true }
-        ActionButton { text: "Advanced / Pair ↗"; onClicked: { shell.send("open", { target: "bluetooth" }); shell.close(); } }
+        ActionButton { text: "Advanced / Pair ↗"; onClicked: if (shell.send("open", { target: "bluetooth" })) shell.close() }
     }
-    ListView {
-        id: list; Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: count ? Math.min(334, count * 68 - spacing) : empty.implicitHeight + 24
+    PanelList {
+        id: list
+        rowHeight: 62; maximumHeight: 334; emptyHeight: empty.implicitHeight + 24
         model: root.devices
-        spacing: 6; clip: true
-        Controls.ScrollBar.vertical: ScrollHandle {}
+        spacing: 6
         delegate: RowLayout {
             required property var modelData
             required property int index
             Keys.onDownPressed: Focus.row(list, index + 1)
             Keys.onUpPressed: Focus.row(list, index - 1)
-            width: list.width; height: 62; spacing: 8
+            width: list.width; height: list.rowHeight; spacing: 8
             Label { text: root.deviceIcon(modelData.icon); color: modelData.connected ? Theme.good : Theme.muted; font.pixelSize: 21; Accessible.ignored: true }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 4
@@ -118,7 +117,7 @@ AdaptivePanel {
                 onClicked: {
                     root.pendingConnected = !modelData.connected;
                     root.pendingDevice = modelData;
-                    shell.message = root.pendingConnected ? "Connecting Bluetooth device…" : "Disconnecting Bluetooth device…";
+                    shell.message = "";
                     connectionTimeout.restart();
                     modelData.connected = root.pendingConnected;
                 }

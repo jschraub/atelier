@@ -12,6 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_MODULES = (
+    "test_shell_recovery",
     "test_desktop_layout",
     "test_sharing.SharingUiTest",
     "test_atelier_power.PowerKeyboardTest",

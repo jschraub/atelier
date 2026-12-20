@@ -13,15 +13,32 @@ class CommandRankingTest(unittest.TestCase):
     def run_js(self, assertions):
         script = """
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-const context = vm.createContext({});
-vm.runInContext(fs.readFileSync(process.argv[1], 'utf8').replace(/^\\.pragma library\\s*/, ''), context);
+const library = file => fs.readFileSync(file, 'utf8').replace(/^\\.pragma library\\s*/, '');
+const Registry = vm.runInNewContext(library(process.argv[2]) + '\\n;({ panels, lookup })');
+const context = vm.createContext({Registry});
+vm.runInContext(library(process.argv[1]).replace('.import "PanelRegistry.js" as Registry', ''), context);
 const app = (id, name, description = '', keywords = '') => ({ id, name, description, keywords, actions: [] });
 const result = (apps, query, controls = []) => context.results(apps, query, null, controls);
 const first = (apps, query, controls = []) => result(apps, query, controls)[0]?.id;
 """ + assertions
-        result = subprocess.run(['node', '-e', script, str(COMMANDS)],
+        result = subprocess.run(['node', '-e', script, str(COMMANDS), str(COMMANDS.with_name('PanelRegistry.js'))],
                                 text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_registry_and_panel_search_entries_agree(self):
+        self.run_js("""
+const ids = Registry.panels.map(p => p.id);
+assert.equal(new Set(ids).size, ids.length);
+assert.ok(Object.isFrozen(Registry.panels));
+for (const panel of Registry.panels) {
+    assert.ok(Object.isFrozen(panel) && panel.width > 0 && panel.title);
+    assert.equal(Registry.lookup(panel.id), panel);
+}
+assert.equal(Registry.lookup('__proto__'), null);
+assert.equal(Registry.lookup('missing'), null);
+assert.deepEqual(Array.from(result([], '').filter(r => r.kind === 'panel'), r => r.id),
+                 Array.from(ids).filter(id => id !== 'launcher'));
+""")
 
     def test_exact_application_beats_incidental_control_keywords_and_descriptions(self):
         self.run_js("""
@@ -41,6 +58,29 @@ const ids = result(apps, 'terminal').map(r => r.id);
 assert.ok(ids.indexOf('prefix') < ids.indexOf('keyword'));
 assert.ok(ids.indexOf('word') < ids.indexOf('keyword'));
 assert.ok(ids.indexOf('keyword') < ids.indexOf('description'));
+""")
+
+    def test_controls_preserve_native_targets_and_derive_availability(self):
+        self.run_js("""
+const device = Object.freeze({ paired: true, name: 'Headset', connected: false, blocked: false });
+const adapter = Object.freeze({ enabled: false, devices: { values: [device, { paired: false }] } });
+const player = Object.freeze({ isPlaying: true, canControl: true, canTogglePlaying: true });
+const output = Object.freeze({ name: 'Speakers' });
+const shell = { state: { network: { wifi: false } },
+    controlContext: { connections: [{ type: 'wifi', uuid: 'saved', name: 'Office' }] },
+    desktopServices: { adapters: [adapter], outputs: [output], players: [{}, player] } };
+const rows = context.controls(shell);
+const row = id => rows.find(r => r.id === id);
+assert.equal(row('connection-up').disabled, true);
+assert.equal(rows.filter(r => r.id === 'bluetooth-device').length, 1);
+assert.equal(row('bluetooth-device').target, device);
+assert.equal(row('bluetooth-device').disabled, true);
+assert.equal(row('audio-device').target, output);
+assert.equal(row('media-toggle').target, player);
+assert.equal(row('media-toggle').disabled, false);
+assert.equal(row('media-next').disabled, true);
+assert.deepEqual(Array.from(rows.filter(r => r.immediate), r => r.id),
+                 ['lock', 'logout', 'suspend', 'reboot', 'shutdown']);
 """)
 
     def test_alias_actions_still_beat_their_panels_at_equal_relevance(self):

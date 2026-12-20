@@ -9,7 +9,6 @@ AdaptivePanel {
     readonly property var outputs: status.outputs || []
     property string selectedName: ""
     property string operation: "mode"
-    property bool details: false
     readonly property var output: outputs.find(o => o.name === selectedName) || outputs[0] || null
     readonly property var active: outputs.filter(o => o.enabled && o.width && o.height)
     readonly property var references: active.filter(o => o.dpms && o.name !== output?.name)
@@ -198,13 +197,13 @@ AdaptivePanel {
         }
     }
     HintText { visible: !!service.message; text: service.message; color: service.available ? Theme.accent : Theme.dangerText }
-    ActionButton {
-        objectName: "display-details"; accessibleToggle: true; selected: root.details
-        text: (selected ? Icons.expand : Icons.forward) + "  Hardware details"
-        onClicked: root.details = !root.details
+    DetailsButton {
+        id: detailsButton
+        objectName: "display-details"
+        label: "Hardware details"
     }
     ColumnLayout {
-        visible: root.details; Layout.fillWidth: true
+        visible: detailsButton.expanded; Layout.fillWidth: true
         DetailRow { label: "Display"; value: root.output?.description || "Unavailable" }
         DetailRow { label: "Coordinates"; value: root.output ? root.output.x + ", " + root.output.y : "Unavailable" }
         DetailRow { label: "Color"; value: root.output ? root.output.color + " · " + root.output.format : "Unavailable" }

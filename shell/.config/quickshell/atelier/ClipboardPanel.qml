@@ -77,39 +77,23 @@ AdaptivePanel {
         }
     }
     Timer { id: applySearch; interval: 80; onTriggered: if (root.service) root.service.search(search.text) }
-    ListView {
+    PanelList {
         id: list
         objectName: "clipboard-list"
-        Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: count ? Math.min(root.previewOpen ? 276 : 416, count * 70 - spacing) : 125
-        model: root.items; spacing: 4; clip: true
+        rowHeight: 66; maximumHeight: root.previewOpen ? 276 : 416; emptyHeight: 125
+        model: root.items
         currentIndex: root.selected ? root.items.findIndex(item => item.id === root.selected.id) : -1
         boundsBehavior: Flickable.StopAtBounds
-        Controls.ScrollBar.vertical: ScrollHandle {}
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-        delegate: Controls.AbstractButton {
+        delegate: PanelRow {
             id: row
-            required property var modelData
-            required property int index
             objectName: "clipboard-item-" + index
-            width: list.width - 8; height: 66
-            hoverEnabled: true
-            focusPolicy: Qt.StrongFocus
             Accessible.name: modelData.kind === "image" ? modelData.label : "Copied text: " + modelData.label
             Accessible.description: "Copy item to clipboard without pasting"
-            Accessible.selected: index === list.currentIndex
             onActiveFocusChanged: if (activeFocus) root.select(index)
             onClicked: if (root.service) root.service.copy(modelData.id)
-            Keys.onReturnPressed: event => { if (!event.isAutoRepeat && root.service) root.service.copy(modelData.id); }
-            Keys.onEnterPressed: event => { if (!event.isAutoRepeat && root.service) root.service.copy(modelData.id); }
             onHoveredChanged: if (hovered && !list.activeFocus) root.select(index)
-            Keys.onDownPressed: root.focusRow(index + 1)
-            Keys.onUpPressed: root.focusRow(index - 1)
-            background: Rectangle {
-                radius: 8; color: row.index === list.currentIndex ? Theme.raised : "transparent"
-                border.width: row.visualFocus ? 1 : 0
-                border.color: Theme.accent
-            }
+            function focusRow(target) { root.focusRow(target); }
             contentItem: RowLayout {
                 spacing: 12
                 Rectangle {

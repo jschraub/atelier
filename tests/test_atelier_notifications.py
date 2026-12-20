@@ -82,8 +82,12 @@ class NotificationTest(unittest.TestCase):
                 notify("Critical", timeout=100, hints="{'urgency': <byte 2>}")
                 time.sleep(0.5)
                 self.assertEqual(status()["toasts"], 1)  # critical bypasses DND and never auto-expires
+                before = status()["revisions"]
                 ipc("clear")
                 self.assertEqual(status()["count"], 0)
+                self.assertEqual(status()["revisions"], before + 1)
+                ipc("clear")
+                self.assertEqual(status()["revisions"], before + 1)
             finally:
                 process.terminate()
                 process.wait(timeout=10)

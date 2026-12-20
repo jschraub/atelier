@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
@@ -23,12 +22,11 @@ AdaptivePanel {
         onClicked: root.service.dnd = !root.service.dnd
     }
     HintText { visible: dndButton.selected; text: "Only critical alerts will pop up." }
-    ListView {
+    PanelList {
         id: list
-        Layout.preferredHeight: count ? Math.min(420, Math.max(contentHeight, 80)) : empty.implicitHeight + 24
-        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
+        minimumHeight: 80; maximumHeight: 420; emptyHeight: empty.implicitHeight + 24
+        spacing: 8
         model: root.service ? root.service.history : []
-        Controls.ScrollBar.vertical: ScrollHandle {}
         delegate: NotificationCard {
             required property var modelData
             required property int index

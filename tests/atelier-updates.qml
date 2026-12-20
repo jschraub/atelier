@@ -8,11 +8,11 @@ import "Focus.js" as Focus
 ShellRoot {
     QtObject {
         id: fake
-        property string panel: "updates"
+        property string panel: ""
         property var updateService: service
-        function close() { fake.panel = ""; service.visibility(false); }
+        function close() { fake.panel = ""; }
     }
-    Atelier.UpdateService { id: service }
+    Atelier.UpdateService { id: service; opened: fake.panel === "updates" }
     FloatingWindow {
         id: window
         implicitWidth: 740; implicitHeight: 740
@@ -25,7 +25,7 @@ ShellRoot {
     }
     IpcHandler {
         target: "test"
-        function open(): void { fake.panel = "updates"; service.prepare(); }
+        function open(): void { fake.panel = "updates"; }
         function key(sequence: string): void {
             window.contentItem.Window.window.requestActivate();
             keyboard.keySequence(sequence);

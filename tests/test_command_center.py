@@ -151,6 +151,17 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(run.call_args.args[0], ['wl-copy'])
             self.assertEqual(run.call_args.kwargs['input'], '21')
 
+    def test_launcher_results_return_the_query_generation_even_on_failure(self):
+        for action in ('launch', 'launch-action', 'web-search', 'copy-calculation'):
+            for failure in (None, OSError()):
+                with self.subTest(action=action, failure=bool(failure)), \
+                        patch.object(self.backend, 'action', side_effect=failure), \
+                        patch.object(self.backend, 'emit') as emit:
+                    self.backend.handle({'action': action, 'requestId': 47})
+                    result = emit.call_args.args[1]
+                    self.assertEqual(result['requestId'], 47)
+                    self.assertEqual(result['ok'], failure is None)
+
     def test_calculations_do_not_trigger_system_polling_or_retain_queries(self):
         with patch.dict(sys.modules, {'command_center': commands}), \
                 patch.object(self.backend, 'emit'), \

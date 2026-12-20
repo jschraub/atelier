@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
@@ -76,12 +75,10 @@ AdaptivePanel {
         id: filter; objectName: "health-filter"; Layout.fillWidth: true
         Accessible.name: "Health findings filter"; model: ["Needs attention and unverified", "All checks"].concat(root.categories.map(c => c.title))
     }
-    ListView {
+    PanelList {
         id: list; objectName: "health-findings"
-        Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: Math.min(460, Math.max(120, contentHeight))
-        model: root.rows; spacing: 12; clip: true
-        Controls.ScrollBar.vertical: ScrollHandle {}
+        minimumHeight: 120; maximumHeight: 460
+        model: root.rows; spacing: 12
         delegate: ColumnLayout {
             id: row
             required property var modelData

@@ -8,11 +8,12 @@ ShellRoot {
     property bool testing: true
     property string panel: ""
     function focusedScreen() { return Quickshell.screens[0]; }
-    Atelier.NotificationService { id: notifications; shell: root }
+    property int revisions: 0
+    Atelier.NotificationService { id: notifications; shell: root; onHistoryChanged: root.revisions++ }
     IpcHandler {
         target: "test"
         function status(): string {
-            return JSON.stringify({ count: notifications.history.length,
+            return JSON.stringify({ count: notifications.history.length, revisions: root.revisions,
                 live: notifications.history.filter(n => n.live).length,
                 toasts: notifications.toastItems.length,
                  titles: notifications.history.map(n => n.title),

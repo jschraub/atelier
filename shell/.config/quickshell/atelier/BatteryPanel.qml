@@ -13,7 +13,6 @@ AdaptivePanel {
     readonly property bool idle: service.available && !service.busy && !status.terminal_active
     readonly property string blocked: status.terminal_active ? "Finish the terminal review first."
         : service.busy ? "Reading battery status…" : "Refresh to reconnect."
-    property bool expanded: false
     function focusInitial() { header.refreshButton.forceActiveFocus(Qt.TabFocusReason); }
     function estimate(b) {
         if (!b.seconds) return b.status === "Full" ? "Fully charged" : "Estimate unavailable";
@@ -208,16 +207,14 @@ AdaptivePanel {
             HintText { visible: healthInfo.selected; text: healthInfo.detail }
         }
     }
-    ActionButton {
+    DetailsButton {
+        id: detailsButton
         objectName: "battery-details"
         visible: root.batteries.length + root.chargers.length + (root.profiles.options || []).length > 0
-        text: (root.expanded ? Icons.expand : Icons.forward) + "  Hardware details"
-        Accessible.name: "Hardware details"
-        selected: root.expanded; accessibleToggle: true
-        onClicked: root.expanded = !root.expanded
+        label: "Hardware details"
     }
     ColumnLayout {
-        visible: root.expanded
+        visible: detailsButton.visible && detailsButton.expanded
         Layout.fillWidth: true
         spacing: 8
         Repeater {

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
 import "Focus.js" as Focus
@@ -44,18 +43,17 @@ AdaptivePanel {
         visible: !!root.currentMenu && root.breadcrumbs.length > 0
         text: root.breadcrumbs.slice(1).concat([root.currentMenu]).map(item => (item?.text || "").replace(/&/g, "")).join("  ›  ")
     }
-    ListView {
-        id: list; Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: count ? Math.min(394, count * 50 - spacing) : trayEmpty.implicitHeight + 24
+    PanelList {
+        id: list
+        rowHeight: 44; maximumHeight: 394; emptyHeight: trayEmpty.implicitHeight + 24
         model: root.currentMenu ? [] : (root.service ? root.service.trayItems : [])
-        visible: !root.currentMenu; spacing: 6; clip: true
-        Controls.ScrollBar.vertical: ScrollHandle {}
+        visible: !root.currentMenu; spacing: 6
         delegate: RowLayout {
             required property var modelData
             required property int index
             Keys.onDownPressed: Focus.row(list, index + 1)
             Keys.onUpPressed: Focus.row(list, index - 1)
-            width: list.width; height: 44
+            width: list.width; height: list.rowHeight
             Rectangle {
                 implicitWidth: 32; implicitHeight: 32; radius: 7; color: Theme.raised
                 Image {
@@ -89,11 +87,10 @@ AdaptivePanel {
             detail: root.service ? "Applications with tray controls will appear here." : "Native desktop services are disabled in this preview."
         }
     }
-    ListView {
-        id: entries; Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredHeight: count ? Math.min(394, Math.max(40, contentHeight)) : menuEmpty.implicitHeight + 24
-        visible: !!root.currentMenu; model: opener.children; spacing: 4; clip: true
-        Controls.ScrollBar.vertical: ScrollHandle {}
+    PanelList {
+        id: entries
+        minimumHeight: 40; maximumHeight: 394; emptyHeight: menuEmpty.implicitHeight + 24
+        visible: !!root.currentMenu; model: opener.children
         delegate: Column {
             required property var modelData
             required property int index

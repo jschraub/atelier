@@ -4,9 +4,27 @@ Shared controls retain graphite surfaces, amber selection/focus, semantic
 green/red statuses and green keyboard hints. No authentication window or
 machine-specific policy is changed by this desktop consistency pass.
 
-- `AdaptivePanel` sizes a menu card from its contents. Bound long lists with
-  `Layout.preferredHeight` and keep scrolling inside the list. `MenuWindow`
-  caps the whole card to the available screen.
+- Register a panel in `PanelRegistry.js` and add its component to `MenuWindow.pages`.
+  The registry defaults to a 420px edge panel. Override `width` or `centered`
+  there. Use `title` when the accessible title differs from the launcher name.
+- `AdaptivePanel` sizes a menu card from its contents. `MenuWindow` caps the
+  whole card to the available screen.
+- `PanelList` clips and scrolls vertical lists. Set `maximumHeight` for the
+  populated list and `emptyHeight` for its empty state. Set `rowHeight` once
+  for fixed rows. Leave it at zero for variable-height delegates such as chat
+  messages. `minimumHeight` reserves room for short results.
+- `PanelRow` handles arrow navigation, keyboard focus and Enter for fixed-height
+  results. Put the action in `onClicked`. Keep selection policy in the panel:
+  network selection means connected, while Clipboard follows the inspected item.
+  `SessionRow` shares the two-line presentation of Work sessions and Ask history.
+  Only explicit selection can reassign a Work draft.
+- `DetailsButton` exposes `expanded` and announces the toggle state. Set
+  `label` without a glyph and `hintShortcut` for an optional keyboard shortcut.
+  For lazy details, bind the loader's `active` to `expanded` and its `visible`
+  to `active` so collapsed content releases its layout space.
+- `MenuWindow` reserves space below the scrolling content for errors and
+  progress. Panels can expose a `progress` string for amber activity text.
+  `shell.message` takes precedence and displays an error in red.
 - `PanelHeader` places Back before the title. Set `refreshLabel` to enable
   refresh and Alt+R. While `busy`, the refresh button stays the same size
   and shows an amber activity line, static with reduced motion.

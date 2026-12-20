@@ -62,5 +62,5 @@ AdaptivePanel {
         onMoved: apply.restart()
     }
     Timer { id: apply; interval: 80; onTriggered: if (root.microphone) shell.send("mic-volume", { percent: level.value }) }
-    ActionButton { Layout.alignment: Qt.AlignRight; text: "Advanced ↗"; onClicked: { shell.send("open", { target: "audio" }); shell.close(); } }
+    ActionButton { Layout.alignment: Qt.AlignRight; text: "Advanced ↗"; onClicked: if (shell.send("open", { target: "audio" })) shell.close() }
 }

@@ -49,6 +49,6 @@ AdaptivePanel {
         Layout.fillWidth: true
         ActionButton { id: devices; text: "Devices & mic  " + Icons.forward; onClicked: shell.open("audioDevices") }
         Item { Layout.fillWidth: true }
-        ActionButton { text: "Advanced settings ↗"; onClicked: { shell.send("open", { target: "audio" }); shell.close(); } }
+        ActionButton { text: "Advanced settings ↗"; onClicked: if (shell.send("open", { target: "audio" })) shell.close() }
     }
 }

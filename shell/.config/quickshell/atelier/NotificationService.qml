@@ -7,13 +7,19 @@ Scope {
     required property var shell
     property bool dnd: false
     property var history: []
-    property var toastItems: history.filter(n => n.live && n.popup && (!dnd || n.critical)).slice(0, 4)
+    readonly property var toastItems: history.filter(n => n.live && n.popup && (!dnd || n.critical)).slice(0, 4)
     function remove(id) {
         const record = history.find(n => n.id === id);
         history = history.filter(n => n.id !== id);
         if (record && record.live) record.live.dismiss();
     }
-    function clear() { history.slice().forEach(n => remove(n.id)); }
+    function clear() {
+        if (!history.length) return;
+        const previous = history;
+        // Detach the batch before dismiss() can synchronously emit closed.
+        history = [];
+        previous.forEach(record => record.live?.dismiss());
+    }
     function capture(notification) {
         const timeout = notification.expireTimeout;
         const critical = notification.urgency === NotificationUrgency.Critical;
@@ -28,8 +34,11 @@ Scope {
         history = [record].concat(removed).slice(0, 100);
         removed.slice(99).forEach(n => { if (n.live) n.live.dismiss(); });
     }
-    function closed(id) {
-        history = history.filter(n => n.id !== id || !n.transient).map(n => n.id === id ? Object.assign({}, n, { live: null, popup: false }) : n);
+    function closed(notification) {
+        const record = history.find(n => n.live === notification);
+        if (!record) return;
+        history = record.transient ? history.filter(n => n !== record)
+            : history.map(n => n === record ? Object.assign({}, n, { live: null, popup: false }) : n);
     }
     NotificationServer {
         id: server
@@ -41,9 +50,8 @@ Scope {
         keepOnReload: true
         onNotification: notification => {
             notification.tracked = true;
-            const id = notification.id;
             root.capture(notification);
-            notification.closed.connect(() => root.closed(id));
+            notification.closed.connect(() => root.closed(notification));
         }
     }
     // Replacement IDs update an existing QObject, not the server's notification

@@ -27,7 +27,7 @@ ShellRoot {
     }
     IpcHandler {
         target: "test"
-        function open(): void { service.prepare(); panel.focusInitial(); }
+        function open(): void { service.opened = true; panel.focusInitial(); }
         function refresh(): void { service.refresh(); }
         function key(sequence: string): void {
             window.contentItem.Window.window.requestActivate(); keyboard.keySequence(sequence);

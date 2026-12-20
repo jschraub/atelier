@@ -2,6 +2,9 @@ singleton Theme 1.0 Theme.qml
 singleton Icons 1.0 Icons.qml
 AdaptivePanel 1.0 AdaptivePanel.qml
 PanelHeader 1.0 PanelHeader.qml
+PanelList 1.0 PanelList.qml
+PanelRow 1.0 PanelRow.qml
+DetailsButton 1.0 DetailsButton.qml
 InfoButton 1.0 InfoButton.qml
 HintText 1.0 HintText.qml
 DetailRow 1.0 DetailRow.qml
@@ -19,9 +22,11 @@ Launcher 1.0 Launcher.qml
 CommandIcon 1.0 CommandIcon.qml
 CommandControls 1.0 CommandControls.qml
 FileService 1.0 FileService.qml
+RequestWorker 1.0 RequestWorker.qml
 AIService 1.0 AIService.qml
 AIPanel 1.0 AIPanel.qml
 AskHistoryPanel 1.0 AskHistoryPanel.qml
+SessionRow 1.0 SessionRow.qml
 UpdateService 1.0 UpdateService.qml
 UpdatePanel 1.0 UpdatePanel.qml
 BatteryService 1.0 BatteryService.qml

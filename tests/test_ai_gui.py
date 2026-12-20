@@ -59,6 +59,27 @@ class AIGuiTest(unittest.TestCase):
                 for error in ('ERROR', 'ReferenceError', 'TypeError', 'Unable to assign', 'Binding loop'):
                     self.assertNotIn(error, output, output)
 
+    def test_oversized_request_keeps_draft_without_waiting_for_a_reply(self):
+        with self.service_fixture('ok') as (ipc, wait_for, requests):
+            ipc('prepare', '', 'false')
+            wait_for(lambda s: s['canAsk'])
+            self.assertEqual(ipc('oversized').strip(), 'true')
+            self.assertFalse(any(r['action'] == 'ask' for r in requests()))
+
+    def test_bridge_visibility_follows_panel_without_submitting_the_draft(self):
+        with self.service_fixture('ok') as (ipc, wait_for, requests):
+            def visibility():
+                return [r['visible'] for r in requests() if r['action'] == 'visible']
+
+            ipc('prepare', 'Unsent draft', 'false')
+            wait_for(lambda s: s['canAsk'] and visibility() == [True])
+            ipc('close')
+            wait_for(lambda s: visibility() == [True, False])
+            ipc('prepare', '', 'false')
+            state = wait_for(lambda s: visibility() == [True, False, True])
+            self.assertEqual(state['draft'], 'Unsent draft')
+            self.assertFalse(any(r['action'] in ('ask', 'prompt') for r in requests()))
+
     def test_offline_then_recovered_catalog_never_submits_the_initial_question(self):
         with self.service_fixture('recover') as (ipc, wait_for, requests):
             ipc('prepare', 'Keep offline draft', 'true')
@@ -117,13 +138,35 @@ class AIGuiTest(unittest.TestCase):
         with self.service_fixture('work-reject') as (ipc, wait_for, requests):
             ipc('prepare', '', 'false')
             wait_for(lambda s: s['canAsk'] and not s['refreshing'])
-            ipc('work', 'Keep these instructions')
+            ipc('compose', 'Keep these instructions')
+            ipc('sendWork')
             state = wait_for(lambda s: not s['workBusy'] and 'unknown' in s['message'])
             self.assertEqual(state['workDraft'], 'Keep these instructions')
             self.assertEqual(state['issue']['code'], 'timeout')
             ipc('refresh')
             wait_for(lambda s: s['connected'] and not s['refreshing'])
             self.assertEqual(sum(r['action'] == 'prompt' for r in requests()), 1)
+
+    def test_work_draft_survives_session_removal_until_explicit_reselection(self):
+        with self.service_fixture('work-removed') as (ipc, wait_for, requests):
+            ipc('prepare', '', 'false')
+            wait_for(lambda s: s['canAsk'])
+            ipc('compose', 'Keep this destination')
+            wait_for(lambda s: s['canSendWork'])
+            ipc('refresh')
+            state = wait_for(lambda s: not s['refreshing'] and not s['canSendWork'])
+            self.assertEqual(state['workOwner'], 'sesWork')
+            self.assertEqual(state['workDraft'], 'Keep this destination')
+            ipc('key', 'Ctrl+Return')
+            ipc('wrongTarget')
+            wait_for(lambda s: 'Select a session' in s['message'])
+            ipc('focusControl', 'ai-work-session-sesOther')
+            ipc('key', 'Return')
+            wait_for(lambda s: s['canSendWork'] and s['workOwner'] == 'sesOther')
+            self.assertFalse(any(r['action'] == 'prompt' for r in requests()))
+            ipc('key', 'Ctrl+Return')
+            wait_for(lambda s: not s['workBusy'] and not s['workDraft'])
+            self.assertEqual([r['id'] for r in requests() if r['action'] == 'prompt'], ['sesOther'])
 
     def test_live_disconnect_is_distinct_from_service_disconnect_and_refresh_resyncs(self):
         with self.service_fixture('live-disconnect') as (ipc, wait_for, requests):
@@ -312,6 +355,16 @@ class AIGuiTest(unittest.TestCase):
                     ipc('mouseFocus', 'ai-prompt')
                     self.assertEqual(state()['promptOutline'], 1, 'Mouse focus must not add a keyboard outline')
                     self.assertFalse(state()['promptVisual'])
+                    for width in (408, 568, 780):
+                        ipc('resize', str(width))
+                        deadline = time.monotonic() + 2
+                        while time.monotonic() < deadline:
+                            current = state()
+                            if current['width'] == width and current['statusFits']:
+                                break
+                            time.sleep(.03)
+                        self.assertEqual(current['width'], width)
+                        self.assertTrue(current['statusFits'])
                     ipc('draft', 'Only this question')
                     self.assertEqual(state()['requests'], [])
                     ipc('key', 'Ctrl+Return')
@@ -322,6 +375,14 @@ class AIGuiTest(unittest.TestCase):
                     ipc('filter', 'other')
                     self.assertEqual(state()['selected'], 'sesTwo')
                     ipc('followup', 'Continue this session')
+                    ipc('filter', 'fixture')
+                    self.assertFalse(state()['canSendWork'])
+                    self.assertEqual(state()['workDraft'], {'text': 'Continue this session', 'sessionId': 'sesTwo'})
+                    before = len(state()['requests'])
+                    ipc('key', 'Ctrl+Return')
+                    self.assertEqual(len(state()['requests']), before)
+                    ipc('filter', 'other')
+                    self.assertTrue(state()['canSendWork'])
                     ipc('key', 'Ctrl+Return')
                     self.assertEqual(state()['requests'][-1], {'action': 'prompt', 'id': 'sesTwo', 'prompt': 'Continue this session'})
                     ipc('filter', 'no matching session')
@@ -329,6 +390,13 @@ class AIGuiTest(unittest.TestCase):
                     before = len(state()['requests'])
                     ipc('key', 'Ctrl+Return')
                     self.assertEqual(len(state()['requests']), before)
+                    ipc('filter', 'fixture')
+                    ipc('focusControl', 'ai-work-session-sesOne')
+                    ipc('key', 'Return')
+                    self.assertEqual(state()['workDraft']['sessionId'], 'sesOne')
+                    self.assertEqual(len(state()['requests']), before)
+                    ipc('key', 'Ctrl+Return')
+                    self.assertEqual(state()['requests'][-1], {'action': 'prompt', 'id': 'sesOne', 'prompt': 'Continue this session'})
                     ipc('newWork')
                     ipc('workResult', 'create', 'false')
                     self.assertTrue(state()['creating'], 'Creation errors must leave the form available to correct')

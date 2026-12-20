@@ -39,6 +39,7 @@ ShellRoot {
         property string panel: "launcher"
         function send(action, extra) {
             requests = requests.concat([Object.assign({ action: action }, extra || {})]);
+            return true;
         }
         function open(panel, screen) { fake.panel = panel; }
         function close() { fake.panel = ""; }
