@@ -15,8 +15,9 @@ Existing ChatGPT website conversations are not imported.
 
 `ai` is included in `./setup.sh all`. It installs Node/npm and a lockfile-pinned
 `@opencode/client` runtime under `$XDG_DATA_HOME/atelier/ai-runtime`. npm lifecycle
-scripts are disabled. The adapter supports stable OpenCode **2.4.x and 2.5.x** with client
-**2.4.1**. OpenCode itself must be installed separately if not already available.
+scripts are disabled. The adapter accepts stable OpenCode **2.x starting at 2.4.0**.
+CI tests the latest release against the pinned **2.4.1** client. Prereleases
+and new major versions require compatibility review. OpenCode itself must be installed separately if not already available.
 An incompatible service is reported, never restarted or downgraded to match.
 
 The panel discovers the registered local service using the official client,
@@ -208,7 +209,7 @@ independently on each machine.
 | Alt+Down | Open a focused model/project/conversation dropdown |
 | Enter in an editor | Insert a newline, without sending |
 | Tab / Shift+Tab | Move between controls |
-| Esc | Leave New work, then close the panel |
+| Esc | Dismiss pinned information, cancel a deletion review or leave New work before closing the panel |
 
 Prompts travel through private process pipes and authenticated HTTP bodies,
 not process arguments or browser URLs. Worker stderr and errors shown in the

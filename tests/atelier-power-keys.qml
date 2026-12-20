@@ -35,7 +35,7 @@ ShellRoot {
     Atelier.MenuWindow { id: menu; shell: fakeShell }
     Item {
         parent: menu.contentItem
-        TestEvent { id: events }
+        TestCase { id: keyboard; when: false }
     }
     function find(item, name) {
         if (item.objectName === name) return item;
@@ -59,7 +59,10 @@ ShellRoot {
             if (ok) fakeShell.close();
             else fakeShell.message = "Authorization cancelled";
         }
-        function key(name: string): bool { return events.keyClick(Qt["Key_" + name], Qt.NoModifier, 0); }
+        function key(name: string): void {
+            menu.contentItem.Window.window.requestActivate();
+            keyboard.keySequence(name);
+        }
         function mouseFocus(): void {
             find(menu.contentItem, "power-logout").forceActiveFocus(Qt.MouseFocusReason);
             find(menu.contentItem, "power-lock").forceActiveFocus(Qt.MouseFocusReason);

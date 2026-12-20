@@ -8,6 +8,7 @@ design capacity, cycle counts and charge/discharge rates when the kernel exposes
 them. Peripheral and absent batteries are excluded. Missing metrics say
 unavailable. Time estimates use matching energy/power or charge/current units,
 account for the current charge target, and remain estimates.
+A white tick on the battery gauge marks a configured charge limit below 100%.
 
 Hover or focus an information icon for context. Click it or press Enter to
 pin the explanation inline. Escape dismisses it. **Hardware details** expands

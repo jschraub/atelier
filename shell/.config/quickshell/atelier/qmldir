@@ -1,4 +1,10 @@
 singleton Theme 1.0 Theme.qml
+singleton Icons 1.0 Icons.qml
+AdaptivePanel 1.0 AdaptivePanel.qml
+PanelHeader 1.0 PanelHeader.qml
+InfoButton 1.0 InfoButton.qml
+HintText 1.0 HintText.qml
+DetailRow 1.0 DetailRow.qml
 Label 1.0 Label.qml
 ActionButton 1.0 ActionButton.qml
 SearchField 1.0 SearchField.qml
@@ -6,6 +12,7 @@ SelectField 1.0 SelectField.qml
 TextEditor 1.0 TextEditor.qml
 ScrollHandle 1.0 ScrollHandle.qml
 Bar 1.0 Bar.qml
+BarContent 1.0 BarContent.qml
 BarControls 1.0 BarControls.qml
 MenuWindow 1.0 MenuWindow.qml
 Launcher 1.0 Launcher.qml
@@ -37,6 +44,7 @@ BluetoothPanel 1.0 BluetoothPanel.qml
 MediaPanel 1.0 MediaPanel.qml
 TrayPanel 1.0 TrayPanel.qml
 Osd 1.0 Osd.qml
+OsdContent 1.0 OsdContent.qml
 Wallpaper 1.0 Wallpaper.qml
 AuthDialog 1.0 AuthDialog.qml
 AccessIdentity 1.0 AccessIdentity.qml

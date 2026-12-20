@@ -37,10 +37,11 @@ New media-playback and volume-control commands are not invoked.
 
 1. Wake the Apple TV, enable AirPlay, and put it on the same reachable LAN as the
    sender. Guest isolation and VLAN boundaries can prevent mDNS discovery.
-2. Open Screen sharing. Start at **Auto encoder, 1080p, audio off**.
-3. Click **Find AirPlay devices**. Discovery runs only after this action. Devices
+2. Open Screen sharing → **AirPlay**. Expand **Sharing settings** to change
+   the defaults: **Auto encoder, 1080p, audio off**.
+3. Click **Find receivers**. Discovery runs only after this action. Devices
    update as Doubletake discovers them; nothing selects the first TV automatically.
-4. Select the named receiver. Enter its on-screen PIN or configured receiver
+4. Click **Connect** beside the receiver. Enter its on-screen PIN or configured receiver
    password in the panel. The stream uses the discovered receiver identity as well
    as its IP, so saved-pairing identity checks are not bypassed.
 5. Use the compositor's screencast portal to select a capture source. The portal

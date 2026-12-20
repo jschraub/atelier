@@ -19,7 +19,10 @@ Item {
         || (setup.manual || []).length > 0 || (setup.repair_items || []).length > 0
     property bool detailsVisible: false
     property bool waitingForFocus: true
-    readonly property int panelHeight: detailsVisible ? 680 : 360
+    readonly property int panelHeight: Math.ceil(layout.implicitHeight) + 40
+    readonly property string unavailable: updating ? "Finish the active review or update first."
+        : service.busy ? "Wait for the current check." : !idle ? "Refresh to reconnect."
+        : (status.blockers || [])[0] || "See Details for requirements."
     // MenuWindow supplies the height. Audit rows must never set the outer
     // panel's minimum height or push its actions outside the clipped card.
     implicitHeight: 0
@@ -27,7 +30,7 @@ Item {
     function revision(value) { return value ? value.slice(0, 12) : "Unknown"; }
     function focusInitial() {
         if (checkButton.enabled) { checkButton.forceActiveFocus(Qt.TabFocusReason); waitingForFocus = false; }
-        else if (refreshButton.enabled) { refreshButton.forceActiveFocus(Qt.TabFocusReason); waitingForFocus = false; }
+        else if (header.refreshButton.enabled) { header.refreshButton.forceActiveFocus(Qt.TabFocusReason); waitingForFocus = false; }
         else detailsButton.forceActiveFocus(Qt.TabFocusReason);
     }
     function toggleDetails() {
@@ -38,25 +41,30 @@ Item {
     Shortcut { sequence: "Alt+I"; autoRepeat: false; onActivated: { root.toggleDetails(); detailsButton.forceActiveFocus(Qt.ShortcutFocusReason); } }
     Shortcut { sequence: "Alt+C"; enabled: checkButton.enabled; autoRepeat: false; onActivated: service.check() }
     Shortcut { sequence: "Alt+U"; enabled: updateButton.visible && updateButton.enabled; autoRepeat: false; onActivated: service.update() }
-    Shortcut { sequence: "Alt+R"; enabled: refreshButton.enabled; autoRepeat: false; onActivated: service.refresh() }
     Shortcut { sequence: "Alt+S"; enabled: applyButton.visible && applyButton.enabled; autoRepeat: false; onActivated: service.applySetup() }
     Shortcut { sequence: "Alt+M"; enabled: root.detailsVisible && root.idle && !root.updating; autoRepeat: false; onActivated: service.configureSetup() }
 
     ColumnLayout {
+        id: layout
         anchors.fill: parent
         spacing: 12
-        RowLayout {
-            Layout.fillWidth: true
-            Label { text: "Desktop updates"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
-            Label { text: root.setup.machine || root.status.machine || ""; color: Theme.muted; font.pixelSize: 12 }
+        PanelHeader {
+            id: header
+            title: "Desktop updates"
+            refreshName: "updates-refresh"
+            refreshLabel: "Refresh cached status and audit local setup without checking online"
+            busy: service.busy
+            onBusyChanged: if (!busy && root.waitingForFocus) Qt.callLater(root.focusInitial)
+            onRefreshRequested: service.refresh()
+            Label { text: root.setup.machine || root.status.machine || ""; color: Theme.muted; font.pixelSize: Theme.supportSize; Layout.maximumWidth: 160 }
             ActionButton {
                 id: detailsButton
                 objectName: "updates-details-toggle"
-                text: "󰋽"
+                text: (selected ? Icons.expand : Icons.forward) + "  Details"
                 accessibleToggle: true; selected: root.detailsVisible
                 Accessible.name: root.detailsVisible ? "Hide update details" : "Show update details"
                 hint: "Revisions, component checks and diagnostic details"
-                hintShortcut: "Alt+I"
+                showShortcut: true; hintShortcut: "Alt+I"
                 onClicked: root.toggleDetails()
             }
         }
@@ -65,6 +73,7 @@ Item {
             objectName: "updates-scroll"
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.minimumHeight: 0
+            Layout.preferredHeight: Math.min(root.detailsVisible ? 500 : 315, body.implicitHeight)
             contentWidth: availableWidth
             contentHeight: body.implicitHeight
             clip: true
@@ -73,41 +82,49 @@ Item {
                 id: body
                 width: scroll.availableWidth
                 spacing: 10
-                Label { text: "Updates"; color: Theme.muted; font.pixelSize: 12 }
-                Label {
-                    objectName: "updates-summary"
-                    text: root.updating ? "Review terminal or update is active"
-                        : !service.available ? (service.busy ? "Reading update status…" : "Update status unavailable")
-                        : root.remote.behind > 0 ? "Update available (cached)"
-                        : root.needsDeployment ? "Desktop changes need review"
-                        : root.remote.revision ? "No incoming updates (cached)" : "No cached update information"
-                    font.pixelSize: 16; font.weight: Font.Medium
-                    color: root.updating || root.needsDeployment ? Theme.accent : Theme.text
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: scroll.availableWidth >= 540 ? 2 : 1
+                    uniformCellWidths: true
+                    columnSpacing: 18; rowSpacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
+                        Label { text: "Updates"; color: Theme.muted; font.pixelSize: Theme.secondarySize }
+                        HintText {
+                            objectName: "updates-summary"
+                            text: root.updating ? "Review terminal or update is active"
+                                : !service.available ? (service.busy ? "Reading update status…" : "Update status unavailable")
+                                : root.remote.behind > 0 ? "Update available (cached)"
+                                : root.needsDeployment ? "Desktop changes need review"
+                                : root.remote.revision ? "No incoming updates (cached)" : "No cached update information"
+                            font.pixelSize: Theme.sectionSize; font.weight: Font.Medium
+                            color: root.updating || root.needsDeployment ? Theme.accent : Theme.text
+                        }
+                        HintText {
+                            visible: service.available && !root.updating
+                            text: service.checkedAt ? "Checked online this session." : "Check online for the latest revision."
+                            font.pixelSize: Theme.supportSize
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
+                        Label { text: "Local setup"; color: Theme.muted; font.pixelSize: Theme.secondarySize }
+                        HintText {
+                            objectName: "updates-setup-summary"
+                            text: !root.setup.available ? (service.busy ? "Checking installed setup…" : "Setup audit unavailable")
+                                : root.counts.DRIFT ? root.counts.DRIFT + " setup issue" + (root.counts.DRIFT === 1 ? "" : "s")
+                                : "No configuration drift"
+                            font.pixelSize: Theme.sectionSize; font.weight: Font.Medium
+                            color: root.counts.DRIFT ? Theme.dangerText : root.setup.available && !root.counts.UNKNOWN ? Theme.good : Theme.text
+                        }
+                        HintText {
+                            visible: !!root.setup.available && !!root.counts.UNKNOWN
+                            text: root.counts.UNKNOWN + (root.counts.UNKNOWN === 1 ? " check" : " checks") + " unverified · See Details"
+                            font.pixelSize: Theme.supportSize
+                        }
+                    }
                 }
-                Label {
-                    visible: service.available && !root.updating
-                    text: service.checkedAt ? "Checked online this session. Check again for the latest."
-                        : "Check for updates to refresh cached status."
-                    color: Theme.muted; font.pixelSize: 12
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                }
-                Label { text: "Setup"; color: Theme.muted; font.pixelSize: 12 }
-                Label {
-                    objectName: "updates-setup-summary"
-                    text: !root.setup.available ? (service.busy ? "Checking installed setup…" : "Setup audit unavailable")
-                        : root.counts.DRIFT ? root.counts.DRIFT + " setup issue" + (root.counts.DRIFT === 1 ? "" : "s")
-                        : "No configuration drift"
-                    font.pixelSize: 16; font.weight: Font.Medium
-                    color: root.counts.DRIFT ? Theme.dangerText : Theme.text
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                }
-                Label {
-                    visible: !!root.setup.available && !!root.counts.UNKNOWN
-                    text: root.counts.UNKNOWN + " checks unverified · See information for details"
-                    color: Theme.muted; font.pixelSize: 12
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
                 Label {
                     visible: !root.setup.available && !!root.setup.error
                     text: root.setup.error || ""
@@ -117,7 +134,7 @@ Item {
                 Label {
                     visible: (root.status.blockers || []).length > 0
                     text: "Update blocked: " + ((root.status.blockers || [])[0] || "")
-                        + ((root.status.blockers || []).length > 1 ? "\nMore blockers in information." : "")
+                        + ((root.status.blockers || []).length > 1 ? "\nMore blockers in Details." : "")
                     color: Theme.dangerText
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 }
@@ -156,26 +173,21 @@ Item {
                     sourceComponent: ColumnLayout {
                         spacing: 12
                         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
-                        Label { text: "Details"; font.pixelSize: 17; font.weight: Font.Medium }
-                        GridLayout {
-                            Layout.fillWidth: true; columns: 2; columnSpacing: 18; rowSpacing: 8
-                            Label { text: "Checkout revision"; color: Theme.muted }
-                            Label { text: root.revision(root.status.checkout_revision); font.family: Theme.mono; Layout.fillWidth: true }
-                            Label { text: "Last updater verification"; color: Theme.muted }
-                            Label {
-                                text: root.status.last_verified_revision ? root.revision(root.status.last_verified_revision)
-                                    : root.status.last_verified_checked ? "Not yet recorded" : "Unavailable"
-                                Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                            }
-                            Label { text: "Cached origin/main"; color: Theme.muted }
-                            Label { text: root.revision(root.remote.revision); font.family: Theme.mono; Layout.fillWidth: true }
+                        Label { text: "Revisions"; font.pixelSize: Theme.sectionSize; font.weight: Font.Medium }
+                        DetailRow { label: "Checkout revision"; value: root.revision(root.status.checkout_revision) }
+                        DetailRow {
+                            label: "Last updater verification"
+                            value: root.status.last_verified_revision ? root.revision(root.status.last_verified_revision)
+                                : root.status.last_verified_checked ? "Not yet recorded" : "Unavailable"
                         }
+                        DetailRow { label: "Cached origin/main"; value: root.revision(root.remote.revision) }
                         Label {
                             text: service.checkedAt ? "Last successful network check in this panel: " + service.checkedAt
                                 : "No network check performed in this panel."
                             color: Theme.muted; font.pixelSize: 12
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
                         }
+                        Label { text: "Setup checks"; font.pixelSize: Theme.sectionSize; font.weight: Font.Medium }
                         Label {
                             text: (root.counts.OK || 0) + " matching checks · " + (root.counts.DRIFT || 0) + " drift · "
                                 + (root.counts.UNKNOWN || 0) + " unverified"
@@ -263,17 +275,10 @@ Item {
                 id: checkButton
                 objectName: "updates-check"; text: service.busy ? "Working…" : "Check for updates"
                 enabled: root.idle && !root.updating && !!root.status.can_check
-                hintShortcut: "Alt+C"
+                primary: true; showShortcut: true; hintShortcut: "Alt+C"
+                hint: "Check for incoming revisions online without applying changes."
+                disabledHint: root.unavailable
                 onClicked: service.check()
-                onEnabledChanged: if (enabled && root.waitingForFocus) Qt.callLater(root.focusInitial)
-            }
-            ActionButton {
-                id: refreshButton
-                objectName: "updates-refresh"; text: "Refresh"
-                Accessible.name: "Reaudit setup and refresh cached status"
-                enabled: !service.busy
-                hintShortcut: "Alt+R"
-                onClicked: service.refresh()
                 onEnabledChanged: if (enabled && root.waitingForFocus) Qt.callLater(root.focusInitial)
             }
             ActionButton {
@@ -281,7 +286,8 @@ Item {
                 objectName: "updates-apply"; text: "Review setup…"
                 visible: root.needsSetup
                 enabled: root.idle && !root.updating && !!root.setup.can_apply
-                hintShortcut: "Alt+S"
+                showShortcut: true; hintShortcut: "Alt+S"
+                disabledHint: root.setup.apply_blocker || root.unavailable
                 onClicked: service.applySetup()
             }
             ActionButton {
@@ -289,7 +295,8 @@ Item {
                 objectName: "updates-update"; text: "Review update…"
                 visible: root.needsDeployment
                 enabled: root.idle && !root.updating && !!root.status.can_update
-                hintShortcut: "Alt+U"
+                showShortcut: true; hintShortcut: "Alt+U"
+                disabledHint: root.unavailable
                 onClicked: service.update()
             }
         }

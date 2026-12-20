@@ -77,6 +77,12 @@ class UiConsistencyGuiTest(unittest.TestCase):
                     if name != 'action':
                         self.assertEqual(control['color'], state()['line'], control)
                 self.assertIn('Nothing connects automatically', state()['emptyName'])
+                self.assertEqual(state()['disabledColor'], state()['muted'])
+                self.assertEqual(state()['selectedColor'], state()['accent'])
+                self.assertEqual(state()['disabledDescription'], 'No session running.')
+                ipc('hoverDisabled')
+                wait_for(lambda s: s['disabledTip'])
+                ipc('clickDisabled')
                 self.assertEqual(state()['activations'], 0)
                 ipc('focusControl', 'select', 'true')
                 ipc('key', 'Alt+Down')
@@ -104,10 +110,23 @@ class UiConsistencyGuiTest(unittest.TestCase):
                 self.assertEqual(state()['focused'], 'select')
                 ipc('key', 'Escape')
                 self.assertTrue(state()['closed'])
+                for name, maximum in [('media', 240), ('bluetooth', 330), ('audio', 540), ('tray', 250)]:
+                    ipc('loadPanel', name, '0')
+                    wait_for(lambda s: 100 < s['panelHeight'] <= maximum)
+                ipc('loadPanel', 'tray', '2')
+                wait_for(lambda s: 150 <= s['panelHeight'] < 200)
+                ipc('loadPanel', 'tray', '30')
+                wait_for(lambda s: 450 <= s['panelHeight'] <= 480)
+                ipc('loadPanel', 'media', '1')
+                self.assertEqual(state()['elapsed'], '1:17')
+                ipc('loadPanel', 'audio', '1')
+                self.assertTrue(state()['defaultSelected'])
+                ipc('loadPanel', 'bluetooth', '1')
+                self.assertFalse(state()['connectEnabled'])
             finally:
                 process.terminate()
                 process.wait(timeout=5)
                 log.seek(0)
                 output = log.read()
-                for error in ('ERROR', 'ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign'):
+                for error in ('ERROR', 'ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign', 'recursive rearrange'):
                     self.assertNotIn(error, output, output)

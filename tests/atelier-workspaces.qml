@@ -83,6 +83,7 @@ ShellRoot {
                 return label.mapToItem(applications, 0, 0).y + label.baselineOffset + ink.y + ink.height / 2;
             }
             const applicationGeometry = { height: applications.height, iconCenter: inkCenter(icon, "▦"),
+                captionVisible: caption.visible,
                 captionCenter: inkCenter(caption, fakeShell.preview ? "Atelier\u2003Preview" : "Applications"),
                 leftPadding: applications.leftPadding, rightPadding: applications.rightPadding };
             metrics.font = icon.font; metrics.text = "▦";
@@ -92,7 +93,9 @@ ShellRoot {
             metrics.font = caption.font; metrics.text = caption.text;
             const captionBounds = metrics.tightBoundingRect;
             const captionPosition = caption.mapToItem(applications, 0, 0);
-            applicationGeometry.inkRight = applications.width - captionPosition.x - captionBounds.x - captionBounds.width;
+            applicationGeometry.inkRight = applications.width - (caption.visible
+                ? captionPosition.x + captionBounds.x + captionBounds.width
+                : applicationGeometry.inkLeft + iconBounds.width);
             applicationGeometry.gap = captionPosition.x + captionBounds.x - iconPosition.x - iconBounds.x - iconBounds.width;
             const entries = [1, 2, 3, 4, 5, 11, 101].map(number => {
                 const button = find(bar.contentItem, "workspace-" + number);

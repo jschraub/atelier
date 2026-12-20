@@ -59,11 +59,17 @@ Rectangle {
                     Accessible.ignored: true
                 }
             }
-            Label { text: root.record.app || "Notification"; color: Theme.accent; font.pixelSize: 11; Layout.fillWidth: true }
+            Label { text: root.record.app || "Notification"; color: Theme.accent; font.pixelSize: Theme.supportSize; Layout.fillWidth: true }
+            Label { visible: !!root.record.critical; text: "Critical"; color: Theme.dangerText; font.pixelSize: Theme.supportSize }
+            Label {
+                visible: !!root.record.received
+                text: visible ? Qt.formatDateTime(new Date(root.record.received), root.compact ? "HH:mm" : "d MMM · HH:mm") : ""
+                font.pixelSize: Theme.supportSize; color: Theme.muted
+            }
             ActionButton { text: "×"; implicitWidth: 28; implicitHeight: 28; hint: "Dismiss notification"; Accessible.name: "Dismiss notification from " + (root.record.app || "application"); onClicked: root.service.remove(root.record.id) }
         }
         Label { Layout.fillWidth: true; text: root.record.title; font.weight: Font.DemiBold; wrapMode: Text.WordWrap; maximumLineCount: root.compact ? 2 : 6; elide: Text.ElideRight }
-        Label { Layout.fillWidth: true; visible: !!root.record.body; text: root.record.body; font.pixelSize: 12; color: Theme.muted; wrapMode: Text.WordWrap; maximumLineCount: root.compact ? 3 : 8; elide: Text.ElideRight }
+        Label { Layout.fillWidth: true; visible: !!root.record.body; text: root.record.body; font.pixelSize: Theme.secondarySize; color: Theme.muted; wrapMode: Text.Wrap; maximumLineCount: root.compact ? 3 : 8; elide: Text.ElideRight }
         Image {
             objectName: "notification-content-image"
             source: root.checkedIconSource(root.record.image)
@@ -73,11 +79,13 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
         }
         Flow {
+            visible: actions.count > 0
             Layout.fillWidth: true
             spacing: 4
             Repeater {
+                id: actions
                 model: root.record.live ? root.record.live.actions : []
-                ActionButton { required property var modelData; text: modelData.text; implicitHeight: 28; onClicked: modelData.invoke() }
+                ActionButton { required property var modelData; width: Math.min(parent.width, implicitWidth); text: modelData.text; implicitHeight: 28; onClicked: modelData.invoke() }
             }
         }
     }

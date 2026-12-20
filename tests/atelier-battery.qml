@@ -37,6 +37,7 @@ ShellRoot {
             const tip = health && health.data.find(o => o.objectName === "atelier-tooltip");
             return JSON.stringify({ started: service.started, available: service.available, busy: service.busy,
                 healthHint: !!tip && tip.visible,
+                targetVisible: !!find(panel, "charge-target-BAT1")?.visible,
                 data: service.status, message: service.message, text: collectText(panel), height: panel.panelHeight,
                 focused: window.contentItem.Window.activeFocusItem ? window.contentItem.Window.activeFocusItem.objectName : "" });
         }

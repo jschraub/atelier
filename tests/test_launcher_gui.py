@@ -112,6 +112,8 @@ class LauncherGuiTest(unittest.TestCase):
                     ipc('clear')
                     ipc('key', 'Alt+W')
                     self.assertEqual(state()['mode'], 'web')
+                    self.assertTrue(state()['selectedMode'])
+                    self.assertLess(state()['panelHeight'], 400)
                     ipc('key', 'Return')
                     self.assertEqual(state()['requests'], [])
                     ipc('query', '? fish & chips')

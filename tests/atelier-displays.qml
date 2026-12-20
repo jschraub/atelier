@@ -36,7 +36,10 @@ ShellRoot {
             const item = find(panel, name); if (item) item.currentIndex = index;
         }
         function status(): string {
+            const monitors = panel.active.map(o => find(panel, "display-map-" + o.name));
             return JSON.stringify({ started: service.started, available: service.available, busy: service.busy,
+                monitors: monitors.map(m => ({number: m.text, selected: m.selected})),
+                outputIndex: find(panel, "display-output").currentIndex,
                 data: service.status, message: service.message, text: collectText(panel),
                 focused: window.contentItem.Window.activeFocusItem ? window.contentItem.Window.activeFocusItem.objectName : "" });
         }

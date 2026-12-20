@@ -11,9 +11,9 @@ import { createInterface } from "node:readline";
 import { AIController, publicError, AIError, requireSupportedServer, text, sessionID, modelRef, ASK_PROFILE, ASK_PERMISSIONS, NO_TOOLS_PERMISSIONS, LEGACY_ASK_PROFILE } from "../shell/.config/quickshell/atelier/ai_core.mjs";
 
 test("only supported stable OpenCode releases pass service discovery", () => {
-    for (const version of ["2.4.1", "2.4.2", "2.5.1"])
+    for (const version of ["2.4.0", "2.4.1", "2.4.2", "2.5.1", "2.6.4", "2.10.0", "2.99.12"])
         requireSupportedServer(version);
-    for (const version of [undefined, "2.3.9", "2.5.", "2.5.1-beta", "2.6.0", "3.0.0"])
+    for (const version of [undefined, 2.6, "1.99.0", "2.3.9", "2.5.", "2.06.0", "2.6.04", "2.7.1-beta", "3.0.0"])
         assert.throws(() => requireSupportedServer(version), { code: "incompatible", recovery: "setup" });
 });
 
@@ -317,7 +317,7 @@ export const Service = {
 };
 export const OpenCode = { make: () => ({ server: { info: async () => {
     ${mode === "auth" ? 'throw Object.assign(new Error("DO_NOT_EMIT provider payload"), { status: 401 });'
-                      : 'return { version: "2.9.0" };'}
+                      : 'return { version: "3.0.0" };'}
 } } }) };
 `);
         }

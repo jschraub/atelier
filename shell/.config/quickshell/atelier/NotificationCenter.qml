@@ -3,29 +3,42 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var service
-    implicitHeight: 480
+    function focusInitial() { dndButton.forceActiveFocus(Qt.TabFocusReason); }
     spacing: 12
-    RowLayout {
-        Label { text: "Notifications"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
-        ActionButton { text: "Clear"; enabled: !!root.service && root.service.history.length > 0; onClicked: root.service.clear() }
+    PanelHeader {
+        title: "Notifications"
+        Label { visible: list.count > 0; text: list.count; color: Theme.muted; font.features: ({ "tnum": 1 }) }
+        ActionButton { text: "Clear"; enabled: !!root.service && root.service.history.length > 0; disabledHint: "No notifications to clear."; onClicked: root.service.clear() }
     }
-    ActionButton { text: root.service && root.service.dnd ? "󰂛  Do not disturb\u2003On" : "󰂚  Do not disturb\u2003Off"; Accessible.name: "Do not disturb"; accessibleToggle: true; selected: !!root.service && root.service.dnd; enabled: !!root.service; onClicked: root.service.dnd = !root.service.dnd }
+    ActionButton {
+        id: dndButton
+        objectName: "notifications-dnd"
+        text: selected ? "󰂛  Do not disturb    On" : "󰂚  Do not disturb    Off"
+        Accessible.name: "Do not disturb"; accessibleToggle: true
+        selected: !!root.service && root.service.dnd; enabled: !!root.service
+        hint: "Silence popups except critical alerts. History stays available."
+        onClicked: root.service.dnd = !root.service.dnd
+    }
+    HintText { visible: dndButton.selected; text: "Only critical alerts will pop up." }
     ListView {
         id: list
+        Layout.preferredHeight: count ? Math.min(420, Math.max(contentHeight, 80)) : empty.implicitHeight + 24
         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
         model: root.service ? root.service.history : []
         Controls.ScrollBar.vertical: ScrollHandle {}
         delegate: NotificationCard {
             required property var modelData
             required property int index
-            width: list.width; record: modelData; service: root.service
+            width: list.width - (list.contentHeight > list.height ? 10 : 0); record: modelData; service: root.service
             Keys.onDownPressed: Focus.row(list, index + 1)
             Keys.onUpPressed: Focus.row(list, index - 1)
         }
         EmptyState {
+            id: empty
+            icon: Icons.notifications
             anchors.centerIn: parent; width: parent.width; visible: list.count === 0
             title: root.service ? "No notifications" : "Notifications unavailable"
             detail: root.service ? "New notifications will appear here." : "Notification handling is disabled in this preview."

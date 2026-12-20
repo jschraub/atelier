@@ -82,6 +82,7 @@ class UpdatesGuiTest(unittest.TestCase):
 
                 current = wait_for(lambda s: s['available'] and not s['busy'])
                 if mode == 'large-audit':
+                    self.assertLess(current['panelHeight'], 360)
                     self.assertFalse(any('Checkout revision' in text for text in current['text']))
                     self.assertFalse(any('component-0' == text for text in current['text']))
                     self.assertFalse(any('Manual verification 0' in text for text in current['text']))
@@ -90,6 +91,8 @@ class UpdatesGuiTest(unittest.TestCase):
                     ipc('focusControl', 'updates-details-toggle')
                     ipc('key', 'Return')
                     current = wait_for(lambda s: any('component-0' == text for text in s['text']))
+                    self.assertLessEqual(current['panelHeight'], 700)
+                    self.assertGreater(current['panelHeight'], 500)
                     self.assertTrue(any('Checkout revision' in text for text in current['text']))
                     ipc('key', 'Alt+I')
                     current = wait_for(lambda s: not any('Checkout revision' in text for text in s['text']))
@@ -137,9 +140,10 @@ class UpdatesGuiTest(unittest.TestCase):
                     self.assertEqual(actions.count('update'), 0)
                     self.assertEqual(actions.count('check'), 0)
                     return
-                ipc('focusControl', 'updates-check')
-                ipc('key', 'Tab')
+                ipc('focusControl', 'updates-details-toggle')
+                ipc('key', 'Shift+Tab')
                 self.assertEqual(state()['focused'], 'updates-refresh')
+                ipc('focusControl', 'updates-check')
                 ipc('key', 'Tab')
                 self.assertEqual(state()['focused'], 'updates-apply')
                 ipc('key', 'Tab')

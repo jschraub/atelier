@@ -45,7 +45,9 @@ QtObject {
                 message = reply.message; return;
             }
             if (!reply.data || !Array.isArray(reply.data.outputs) || !Array.isArray(reply.data.power)) throw new Error("Invalid displays");
-            status = reply.data; available = true; message = status.message || "";
+            // Keep selector models and keyboard focus stable across identical polls.
+            if (JSON.stringify(reply.data) !== JSON.stringify(status)) status = reply.data;
+            available = true; message = status.message || "";
         } catch (error) {
             available = false; busy = false; pending = 0; status = Object.assign({}, status, { review: null });
             message = "Invalid display response. Refresh to reconnect; no change was retried.";

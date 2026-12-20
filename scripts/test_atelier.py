@@ -12,6 +12,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_MODULES = (
+    "test_desktop_layout",
+    "test_sharing.SharingUiTest",
+    "test_atelier_power.PowerKeyboardTest",
+    "test_atelier_clipboard.ClipboardUiTest",
     "test_command_icons", "test_theme_loader", "test_ai_gui", "test_ai_history_gui", "test_updates_gui", "test_battery_gui", "test_displays_gui", "test_health_gui", "test_launcher_gui",
     "test_shortcut_context_gui", "test_notification_icons_gui", "test_ui_consistency.UiConsistencyGuiTest", "test_accessibility.ContrastTest",
 )

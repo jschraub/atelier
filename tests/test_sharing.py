@@ -126,8 +126,10 @@ class SharingTest(unittest.TestCase):
         controller = sharing.Sharing('/unused')
         daemon, network = MagicMock(), MagicMock()
         controller.daemon, controller.network = daemon, network
+        controller.status_known = False
         with patch.object(controller, 'terminate') as terminate:
             controller.stop()
+        self.assertTrue(controller.status_known)
         self.assertEqual([call.args[0] for call in terminate.call_args_list], [daemon, network])
         self.assertIsNone(controller.daemon)
         self.assertIsNone(controller.network)
@@ -334,6 +336,8 @@ class SharingUiTest(unittest.TestCase):
             config = Path(directory) / 'atelier'
             shutil.copytree(SCRIPT.parent, config)
             shutil.copyfile(ROOT / 'tests/atelier-sharing.qml', config / 'test.qml')
+            if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
+                shutil.copyfile(ROOT / 'tests/menu-offscreen.qml', config / 'MenuWindow.qml')
             process = subprocess.Popen([qs, '-p', str(config / 'test.qml'), '--no-color'], stdout=log, stderr=subprocess.STDOUT)
             try:
                 def ipc(*args):
@@ -349,6 +353,11 @@ class SharingUiTest(unittest.TestCase):
                         break
                     time.sleep(.05)
                 self.assertIsNone(process.poll())
+                self.assertEqual(ipc('click', 'sharing-stop'), 'false')
+                self.assertEqual(ipc('click', 'sharing-network'), 'false')
+                self.assertEqual(ipc('click', 'sharing-encoder-nvenc'), 'false')
+                self.assertEqual(ipc('click', 'sharing-settings'), 'true')
+                self.assertEqual(state()['lastAction'], 'status')
                 self.assertEqual(ipc('click', 'sharing-encoder-nvenc'), 'true')
                 self.assertEqual(state()['state']['encoder'], 'nvenc')
                 self.assertEqual(ipc('click', 'sharing-audio'), 'true')
@@ -368,6 +377,8 @@ class SharingUiTest(unittest.TestCase):
                 self.assertEqual(ipc('click', 'sharing-encoder-none'), 'false', 'Stop before changing a live encoder')
                 self.assertEqual(ipc('click', 'sharing-stop'), 'true')
                 self.assertEqual(state()['state']['streams'], [])
+                self.assertEqual(ipc('click', 'sharing-network-tab'), 'true')
+                self.assertEqual(state()['lastAction'], 'stop')
                 self.assertEqual(ipc('click', 'sharing-network'), 'true')
                 self.assertTrue(state()['state']['networkRunning'])
                 self.assertEqual(ipc('click', 'sharing-stop'), 'true')

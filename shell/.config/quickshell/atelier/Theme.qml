@@ -123,6 +123,14 @@ QtObject {
     readonly property bool reducedMotion: Quickshell.env("ATELIER_REDUCED_MOTION") === "1"
     readonly property string font: _font("ui")
     readonly property string mono: _font("mono")
+    readonly property int metricSize: 26
+    readonly property int titleSize: 22
+    readonly property int sectionSize: 16
+    readonly property int bodySize: 14
+    readonly property int secondarySize: 13
+    readonly property int supportSize: 12
+    readonly property int shortcutSize: 11
+    readonly property int metadataSize: 10
     readonly property int radius: _metric("radius")
     readonly property int barHeight: _metric("barHeight")
     readonly property int barButtonPadding: _metric("barButtonPadding")

@@ -77,6 +77,7 @@ class BatteryGuiTest(unittest.TestCase):
                 actions = lambda: [json.loads(line)['action'] for line in record.read_text().splitlines()]
                 self.assertEqual(actions(), ['status'])
                 if mode == 'charging':
+                    self.assertFalse(current['targetVisible'])
                     summary = '\n'.join(current['text'])
                     self.assertLess(current['height'], 380)
                     for label in ('22%', '3h 51m until full', 'External power connected', '99.4% · 36 cycles'):
@@ -95,8 +96,8 @@ class BatteryGuiTest(unittest.TestCase):
                     ipc('key', 'Return')
                     details = wait_for(lambda s: 'amd_pstate' in '\n'.join(s['text']))
                     self.assertGreater(details['height'], current['height'])
-                    self.assertIn('Charge limit: Unsupported', '\n'.join(details['text']))
-                    self.assertIn('ucsi-source-psy-USBC000:004  ·  Connected', '\n'.join(details['text']))
+                    self.assertIn('Charge limit\nUnsupported', '\n'.join(details['text']))
+                    self.assertIn('ucsi-source-psy-USBC000:004\nConnected', '\n'.join(details['text']))
                     ipc('key', 'Return')
                     wait_for(lambda s: s['height'] < 380 and 'amd_pstate' not in '\n'.join(s['text']))
                     self.assertEqual(actions(), ['status'])
@@ -112,6 +113,8 @@ class BatteryGuiTest(unittest.TestCase):
                     self.assertFalse(any(text in ('60%', '80%', '100%') for text in current['text']))
                     return
                 self.assertTrue(any('92.5%' in text and '120' in text for text in current['text']))
+                self.assertTrue(current['targetVisible'])
+                self.assertIn('2h remaining', current['text'])
                 ipc('focusControl', 'battery-profile-power-saver')
                 self.assertEqual(state()['focused'], 'battery-profile-power-saver')
                 self.assertEqual(actions(), ['status'])
@@ -134,5 +137,5 @@ class BatteryGuiTest(unittest.TestCase):
                 process.wait(timeout=5)
                 log.seek(0)
                 output = log.read()
-                for error in ('ERROR', 'ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign'):
+                for error in ('ERROR', 'ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign', 'recursive rearrange'):
                     self.assertNotIn(error, output, output)

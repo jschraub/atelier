@@ -25,6 +25,8 @@ class PowerKeyboardTest(unittest.TestCase):
             config = Path(directory) / 'atelier'
             shutil.copytree(CONFIG, config)
             shutil.copyfile(ROOT / 'tests/atelier-power-keys.qml', config / 'power-test.qml')
+            if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
+                shutil.copyfile(ROOT / 'tests/menu-offscreen.qml', config / 'MenuWindow.qml')
             process = subprocess.Popen([QS, '-p', str(config / 'power-test.qml'), '--no-color'],
                                        env=dict(os.environ, QT_SCALE_FACTOR=scale),
                                        stdout=log, stderr=subprocess.STDOUT)
@@ -36,7 +38,7 @@ class PowerKeyboardTest(unittest.TestCase):
                 def state():
                     return json.loads(ipc('status').stdout)
                 def key(name):
-                    self.assertEqual(ipc('key', name).stdout.strip(), 'true')
+                    self.assertEqual(ipc('key', name).returncode, 0)
                     time.sleep(.05)
                     return state()
                 def reopen():
@@ -50,7 +52,7 @@ class PowerKeyboardTest(unittest.TestCase):
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
                     response = ipc('status')
-                    if process.poll() is not None or (response.returncode == 0 and json.loads(response.stdout)['width'] > 600):
+                    if process.poll() is not None or (response.returncode == 0 and json.loads(response.stdout)['focus'] == 'power-lock'):
                         break
                     time.sleep(.05)
                 self.assertIsNone(process.poll())

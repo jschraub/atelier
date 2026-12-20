@@ -9,6 +9,8 @@ primary selection (select text / middle-click paste) is deliberately untouched.
 - Type to search text or PNG image labels/dimensions.
 - **Up/Down** select an item; **Enter** copies its original bytes and closes.
 - Click an item to copy it; nothing automatically types or pastes into an app.
+- **Preview** collapses or restores the selected item's larger preview. List
+  summaries and thumbnails remain visible. **Copy** copies the selected original.
 - **Ctrl+Delete** or an item's × removes it from history.
 - **Escape**, Super+V again, or an outside click dismisses without changing the clipboard.
 - **Pause history** stops new collection; remembered items remain usable.
@@ -24,8 +26,8 @@ characters beyond the preview. Selected images have a larger aspect-preserving
 preview, dimensions and a PNG/original-copy label in addition to their list thumbnail.
 Selected previews request at most 1024×768 pixels; history still retains the original PNG.
 New arrivals retain the selected item by ID rather than jumping the inspected
-preview to the newest entry. Keyboard hints are green and the layout uses spacing,
-not dot separators. Controls wrap on narrow layouts; the panel can scroll on a
+preview to the newest entry. Keyboard hints are green.
+Controls wrap on narrow layouts; the panel can scroll on a
 small logical viewport.
 
 ## Optional automatic expiry

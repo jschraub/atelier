@@ -26,19 +26,5 @@ PanelWindow {
         hide.restart();
     }
     Timer { id: hide; interval: 1400; onTriggered: root.kind = "" }
-    Rectangle {
-        anchors.fill: parent; color: Theme.panel; radius: Theme.radius; border.color: Theme.line
-        ColumnLayout {
-            anchors { fill: parent; margins: 16 }
-            spacing: 12
-            RowLayout {
-                Label { text: root.kind === "brightness" ? "󰃠  Brightness" : root.kind === "microphone" ? "󰍬  Microphone" : "󰕾  Volume"; Layout.fillWidth: true }
-                Label { text: root.muted ? "Muted" : root.percent + "%"; color: root.muted ? Theme.muted : Theme.accent }
-            }
-            Rectangle {
-                Layout.fillWidth: true; height: 5; radius: 3; color: Theme.background
-                Rectangle { width: parent.width * root.percent / 100; height: parent.height; radius: 3; color: root.muted ? Theme.muted : Theme.accent }
-            }
-        }
-    }
+    OsdContent { anchors.fill: parent; kind: root.kind; percent: root.percent; muted: root.muted }
 }

@@ -72,11 +72,13 @@ class AtelierGuiTest(unittest.TestCase):
                 def check_app_alignment(sample):
                     app = sample["applications"]
                     self.assertAlmostEqual(app["iconCenter"], app["height"] / 2, delta=1, msg=app)
-                    self.assertAlmostEqual(app["captionCenter"], app["height"] / 2, delta=1, msg=app)
+                    self.assertEqual(app["captionVisible"], sample["width"] >= 960)
+                    if app["captionVisible"]:
+                        self.assertAlmostEqual(app["captionCenter"], app["height"] / 2, delta=1, msg=app)
+                        self.assertAlmostEqual(app["gap"], 8, delta=1, msg=app)
                     self.assertEqual(app["leftPadding"], app["rightPadding"], app)
                     self.assertAlmostEqual(app["inkLeft"], app["leftPadding"], delta=1, msg=app)
                     self.assertAlmostEqual(app["inkRight"], app["rightPadding"], delta=1, msg=app)
-                    self.assertAlmostEqual(app["gap"], 8, delta=1, msg=app)
                 check_app_alignment(sample)
                 for entry in sample["entries"]:
                     with self.subTest(workspace=entry["number"]):
@@ -90,7 +92,7 @@ class AtelierGuiTest(unittest.TestCase):
                             expected = sample["accent"] if entry["number"] == current or entry["number"] in occupied else sample["muted"]
                             self.assertEqual(entry["textColor"], expected, entry)
                             if entry["number"] == current:
-                                self.assertEqual(entry["outline"], 1, entry)
+                                self.assertEqual(entry["outline"], int(entry["visualFocus"]), entry)
                                 self.assertEqual(entry["background"], sample["raised"], entry)
                             elif not entry["hovered"] and not entry["visualFocus"]:
                                 self.assertEqual(entry["outline"], 0, entry)

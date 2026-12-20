@@ -27,10 +27,12 @@ Controls.ScrollView {
             objectName: "audio-device-" + modelData.id
             Layout.fillWidth: true
             alignLeft: true
-            selected: root.current === modelData
+            selected: !!root.current && root.current.id === modelData.id
             Accessible.name: modelData.description || modelData.nickname || modelData.name
             Accessible.selected: selected
-            text: (selected ? "●  " : "○  ") + (modelData.description || modelData.nickname || modelData.name)
+            text: (selected ? "✓  " : "    ") + Accessible.name
+            hint: (selected ? "Default: " : "Set default: ") + Accessible.name
+                + (modelData.name && modelData.name !== Accessible.name ? "\n" + modelData.name : "")
             onClicked: root.picked(modelData)
             Keys.onDownPressed: if (options.itemAt(index + 1)) options.itemAt(index + 1).forceActiveFocus(Qt.TabFocusReason)
             Keys.onUpPressed: if (options.itemAt(index - 1)) options.itemAt(index - 1).forceActiveFocus(Qt.TabFocusReason)

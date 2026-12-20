@@ -5,10 +5,9 @@ import Quickshell
 import "Focus.js" as Focus
 import "Commands.js" as Commands
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var shell
-    implicitHeight: 500
     spacing: 12
     property var parentApp: null
     property var parentFile: null
@@ -169,28 +168,20 @@ ColumnLayout {
     Shortcut { sequence: "Alt+I"; onActivated: root.enterMode("!"); autoRepeat: false }
     Shortcut { sequence: "Alt+F"; onActivated: root.enterMode("@"); autoRepeat: false }
     Shortcut { sequence: "Alt+H"; enabled: root.mode === "files" && !root.parentFile; onActivated: root.toggleHidden(); autoRepeat: false }
-    Shortcut { sequence: "Alt+R"; enabled: root.mode === "files" && !root.parentFile; onActivated: shell.fileService.query(root.payload, root.hiddenFiles, true); autoRepeat: false }
-
-    RowLayout {
-        Layout.fillWidth: true
-        ActionButton {
-            visible: root.parentApp !== null || root.parentFile !== null
-            text: "←"
-            Accessible.name: "Back to command center"
-            onClicked: root.dismiss()
-        }
-        Label {
-            text: root.parentFile ? root.parentFile.name : root.parentApp ? root.parentApp.name : "Command center"
-            font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true
-        }
-        Label { text: "SUPER + SPACE"; font.pixelSize: 10; font.letterSpacing: 1.2; color: Theme.good }
+    PanelHeader {
+        title: root.parentFile ? root.parentFile.name : root.parentApp ? root.parentApp.name : "Command center"
+        backLabel: root.parentApp || root.parentFile ? "Back to command center" : ""
+        onBackRequested: root.dismiss()
+        refreshLabel: root.mode === "files" && !root.parentFile ? "Refresh file index" : ""
+        onRefreshRequested: shell.fileService.query(root.payload, root.hiddenFiles, true)
+        Label { text: "Super + Space"; font.pixelSize: Theme.shortcutSize; font.family: Theme.mono; color: Theme.good }
     }
     SearchField {
         id: search
         objectName: "command-search"
         Layout.fillWidth: true
         Accessible.name: "Search commands. Question mark web, equals math, exclamation AI, at sign files"
-        placeholderText: root.parentFile ? "File actions" : root.parentApp ? "Search application actions…" : "Apps and actions    ? web    = math    ! AI    @ files"
+        placeholderText: root.parentFile ? "File actions" : root.parentApp ? "Search application actions…" : "Search apps, actions and panels…"
         focus: true
         Component.onCompleted: forceActiveFocus()
         onTextChanged: root.queryChanged()
@@ -199,18 +190,27 @@ ColumnLayout {
         Keys.onReturnPressed: event => { if (!event.isAutoRepeat) root.activate(root.selected); }
         Keys.onEnterPressed: event => { if (!event.isAutoRepeat) root.activate(root.selected); }
     }
-    RowLayout {
+    Flow {
         visible: !root.parentApp && !root.parentFile
         Layout.fillWidth: true
-        ActionButton { text: "?  Web search"; onClicked: root.enterMode("?"); implicitHeight: 28 }
-        Label { text: "Alt+W"; color: Theme.good; font.pixelSize: 11 }
-        Item { Layout.fillWidth: true }
-        ActionButton { text: "=  Calculator"; onClicked: root.enterMode("="); implicitHeight: 28 }
-        Label { text: "Alt+C"; color: Theme.good; font.pixelSize: 11 }
-        ActionButton { text: "!  AI"; onClicked: root.enterMode("!"); implicitHeight: 28 }
-        Label { text: "Alt+I"; color: Theme.good; font.pixelSize: 11 }
-        ActionButton { text: "@  Files"; onClicked: root.enterMode("@"); implicitHeight: 28 }
-        Label { text: "Alt+F"; color: Theme.good; font.pixelSize: 11 }
+        spacing: 6
+        Repeater {
+            model: [
+                { mode: "web", prefix: "?", label: "Web", key: "W" },
+                { mode: "calc", prefix: "=", label: "Calculator", key: "C" },
+                { mode: "ai", prefix: "!", label: "AI", key: "I" },
+                { mode: "files", prefix: "@", label: "Files", key: "F" }
+            ]
+            ActionButton {
+                required property var modelData
+                objectName: "command-mode-" + modelData.mode
+                text: modelData.prefix + "  " + modelData.label
+                showShortcut: true; hintShortcut: "Alt+" + modelData.key
+                selected: root.mode === modelData.mode
+                Accessible.selected: selected
+                onClicked: root.enterMode(modelData.prefix)
+            }
+        }
     }
     RowLayout {
         visible: root.mode === "files" && !root.parentFile
@@ -224,6 +224,7 @@ ColumnLayout {
     ListView {
         id: list
         objectName: "command-results"
+        Layout.preferredHeight: count ? Math.min(416, count * 70 - spacing) : 114
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true; spacing: 4
         model: root.filtered
@@ -265,13 +266,15 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     spacing: 3; Layout.fillWidth: true
-                    Label { text: row.modelData.name; color: row.modelData.immediate ? Theme.accent : Theme.text; font.weight: Font.Medium; Layout.fillWidth: true }
+                    Label { text: row.modelData.name; color: row.modelData.disabled ? Theme.muted : row.modelData.immediate ? Theme.accent : Theme.text; font.weight: Font.Medium; Layout.fillWidth: true }
                     Label { text: row.modelData.description; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true }
                 }
                 ActionButton {
                     objectName: "command-pin-" + row.index
                     visible: !!Commands.pinDescriptor(row.modelData)
-                    text: row.modelData.pinned ? "Unpin" : "Pin"
+                    text: "󰐃"
+                    hint: Accessible.name
+                    disabledHint: "Pins are unavailable or still loading."
                     selected: !!row.modelData.pinned
                     enabled: !!shell.pinService && shell.pinService.available && !shell.pinService.busy
                     Accessible.name: (row.modelData.pinned ? "Unpin " : "Pin ") + row.modelData.name
@@ -285,7 +288,7 @@ ColumnLayout {
                 }
                 ActionButton {
                     visible: row.modelData.kind === "file" || (row.modelData.kind === "app" && (row.modelData.actions || []).length > 0)
-                    text: "›"
+                    text: Icons.forward
                     Accessible.name: "Actions for " + row.modelData.name
                     onClicked: root.actions(row.modelData)
                 }
@@ -294,13 +297,14 @@ ColumnLayout {
                         : row.modelData.kind === "control" ? (row.modelData.immediate ? "Immediate" : "Control")
                         : row.modelData.kind === "panel" ? "Panel" : row.modelData.kind === "action" ? "Action"
                         : row.modelData.kind === "app" ? "App" : row.modelData.kind === "file" ? "File" : ""
-                    font.pixelSize: 10; color: Theme.muted
+                    font.pixelSize: Theme.supportSize; color: row.modelData.immediate ? Theme.accent : Theme.muted
                 }
                 Label {
                     text: "↵"; color: Theme.good
-                    visible: row.index === list.currentIndex && !row.modelData.disabled
+                    opacity: row.index === list.currentIndex && !row.modelData.disabled
                         && !(row.modelData.kind === "control" && shell.commandController.busy)
-                        && !(row.modelData.kind === "file" && shell.fileService.busy)
+                        && !(row.modelData.kind === "file" && shell.fileService.busy) ? 1 : 0
+                    Accessible.ignored: true
                     Layout.rightMargin: 12
                 }
             }
@@ -335,20 +339,22 @@ ColumnLayout {
         Layout.fillWidth: true
         text: root.mode === "calc" ? "Local arithmetic   + − * / // % ^   pi e tau   sqrt, sin, cos, log, round…"
             : root.mode === "files" || root.parentFile ? "Filename/path search only. No contents read. Alt+H toggles hidden entries; Alt+R refreshes."
-            : root.mode === "ai" ? "Explicit AI mode. ! asks a question; !work opens your OpenCode sessions."
+            : root.mode === "ai" ? (root.aiWork ? "Open matching Work sessions without sending instructions."
+                : root.payload ? "Activating this result sends your question to OpenCode." : "Type a question or use !work to find sessions.")
             : root.mode === "web" ? "Only Enter sends this query to your browser. No online suggestions."
             : shell.commandController.busy ? "Applying action…  No automatic retries."
             : selected && selected.disabled ? "This action is unavailable. Alt+P opens its panel instead."
             : selected && selected.kind === "control" ? (selected.immediate ? "Enter runs this action immediately. Alt+P opens the panel instead."
                 : "Enter applies the selected control. Alt+P opens its panel instead.")
-            : "Explicit modes: ? web search    = calculate    ! AI    @ home files"
-        color: Theme.muted; font.pixelSize: 11
+            : ""
+        visible: !!text
+        color: Theme.muted; font.pixelSize: Theme.supportSize
         wrapMode: Text.WordWrap
     }
     Label {
         Layout.fillWidth: true
         text: "<font color='" + Theme.good + "'>↑ ↓</font> Navigate   <font color='" + Theme.good
-            + "'>Enter</font> " + (root.mode === "calc" ? "Copy" : root.mode === "web" ? "Search" : selected && selected.kind === "control" ? "Run" : "Open")
+            + "'>Enter</font> " + (selected?.disabled ? "Unavailable" : root.mode === "calc" ? "Copy" : root.mode === "web" ? "Search" : selected?.submit ? "Send" : selected && selected.kind === "control" ? "Run" : "Open")
             + (root.mode === "files" || root.parentFile ? "   <font color='" + Theme.good + "'>Alt+P</font> Reveal"
                 : selected && selected.panel ? "   <font color='" + Theme.good + "'>Alt+P</font> Panel" : "")
             + (root.mode === "local" && Commands.pinDescriptor(selected) ? "   <font color='" + Theme.good + "'>Alt+S</font> Pin/unpin" : "")

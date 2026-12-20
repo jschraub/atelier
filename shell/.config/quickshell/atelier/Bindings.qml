@@ -3,10 +3,9 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var shell
-    implicitHeight: 540
     spacing: 10
     property string tabId: "desktop"
     property string scope: "workspace"
@@ -28,7 +27,7 @@ ColumnLayout {
     property var filtered: currentRows.filter(b => (category === "All shortcuts" || b.category === category)
         && (b.key + " " + b.description + " " + b.category + " " + b.context + " " + (b.source || "")).toLowerCase().includes(search.text.toLowerCase()))
     ListModel { id: entries }
-    function focusInitial() { search.forceActiveFocus(); }
+    function focusInitial() { search.forceActiveFocus(Qt.TabFocusReason); }
     function desktopTab() { selectTab("desktop"); }
     function numberedTab(index) { if (index < tabs.length) selectTab(tabs[index].id); }
     function selectTool(index) {
@@ -62,8 +61,10 @@ ColumnLayout {
     }
     onFilteredChanged: rebuild()
     Component.onCompleted: { selectTab(context.selected || "desktop"); rebuild(); }
-    RowLayout {
-        Label { text: "Keyboard shortcuts"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
+    PanelHeader {
+        title: "Keyboard shortcuts"
+        refreshLabel: "Refresh this workspace's shortcut reference"
+        onRefreshRequested: shell.refreshBindings()
         ActionButton {
             text: "This workspace"; selected: root.scope === "workspace"; Accessible.selected: selected
             showShortcut: true; hintShortcut: "Alt+W"
@@ -74,13 +75,14 @@ ColumnLayout {
             showShortcut: true; hintShortcut: "Alt+A"
             onClicked: root.selectScope("installed")
         }
-        ActionButton {
-            text: "Refresh"; hint: "Refresh this workspace's shortcut reference"
-            showShortcut: true; hintShortcut: "Alt+R"
-            onClicked: shell.refreshBindings()
+        InfoButton {
+            id: sourceInfo
+            panel: root
+            Accessible.name: "About shortcut sources"
+            detail: "This reference never runs a shortcut. " + root.note
         }
-        Label { text: "SUPER + F1"; color: Theme.good; font.pixelSize: 10; font.letterSpacing: 1.2 }
     }
+    HintText { visible: sourceInfo.selected; text: sourceInfo.detail }
     ListView {
         id: tabList
         objectName: "shortcut-tabs"
@@ -124,11 +126,7 @@ ColumnLayout {
             }
         }
     }
-    Label {
-        Layout.fillWidth: true
-        text: root.note; wrapMode: Text.WordWrap; elide: Text.ElideNone
-        font.pixelSize: 11; color: Theme.muted
-    }
+    HintText { visible: !sourceInfo.selected && !!root.note && (!root.currentRows.length || root.currentTab.terminal); text: root.note }
     RowLayout {
         Layout.fillWidth: true
         SearchField {
@@ -144,14 +142,16 @@ ColumnLayout {
                 }
             }
         }
-        Label { text: "Alt+S"; color: Theme.good; font.family: Theme.mono; font.pixelSize: 10 }
+        Label { text: "Alt+S"; color: Theme.good; font.family: Theme.mono; font.pixelSize: Theme.shortcutSize }
     }
     RowLayout {
         Layout.fillWidth: true; Layout.fillHeight: true; spacing: 20
+        Layout.preferredHeight: Math.min(455, Math.max(174, root.categories.length * 38, root.filtered.length * 48 + 42))
         ListView {
             id: categoryList
             Layout.preferredWidth: 170; Layout.fillHeight: true
             model: root.categories; clip: true; spacing: 4
+            Controls.ScrollBar.vertical: ScrollHandle {}
             delegate: ActionButton {
                 required property var modelData
                 required property int index
@@ -163,7 +163,7 @@ ColumnLayout {
                 Keys.onUpPressed: Focus.row(categoryList, index - 1)
                 alignLeft: true
                 selected: root.category === modelData
-                onClicked: root.category = modelData
+                onClicked: { root.category = modelData; list.positionViewAtBeginning(); }
             }
         }
         Rectangle { Layout.fillHeight: true; width: 1; color: Theme.line }
@@ -177,8 +177,8 @@ ColumnLayout {
             section.property: "category"
             section.delegate: Item {
                 required property string section
-                width: list.width; height: 42
-                Label { anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 8 } text: section.toUpperCase(); color: Theme.accent; font.pixelSize: 10; font.letterSpacing: 1.5; font.weight: Font.DemiBold }
+                width: list.width; height: 34
+                Label { anchors.fill: parent; text: section; color: Theme.accent; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
             }
             delegate: RowLayout {
                 id: bindingRow
@@ -188,8 +188,8 @@ ColumnLayout {
                 required property string source
                 width: list.width; height: Math.max(44, keyText.implicitHeight + 16, rowDetails.implicitHeight + 12); spacing: 16
                 Rectangle {
-                    Layout.preferredWidth: 240; Layout.preferredHeight: keyText.implicitHeight + 12
-                    radius: 6; color: Theme.background
+                    Layout.preferredWidth: Math.min(240, list.width * 0.4); Layout.preferredHeight: keyText.implicitHeight + 12
+                    radius: 6; color: Theme.background; border.color: Theme.line
                     Label {
                         id: keyText
                         anchors { fill: parent; leftMargin: 10; rightMargin: 10; topMargin: 6; bottomMargin: 6 }
@@ -204,17 +204,21 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true; visible: !!text
                         text: [bindingRow.context, bindingRow.source].filter(s => !!s).join("\u2003")
-                        color: Theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap; elide: Text.ElideNone
+                        color: Theme.muted; font.pixelSize: Theme.supportSize; wrapMode: Text.Wrap; elide: Text.ElideNone
                     }
                 }
             }
-            Label { anchors.centerIn: parent; visible: list.count === 0; text: "No matching shortcuts"; color: Theme.muted }
+            EmptyState {
+                anchors.centerIn: parent; width: parent.width; visible: list.count === 0
+                title: root.currentRows.length ? "No matching shortcuts" : "No shortcuts in this profile"
+                detail: search.text ? "Try another key or action." : "Choose another category or switch to All installed."
+            }
         }
     }
     RowLayout {
         Layout.fillWidth: true
-        Label { text: root.filtered.length + " shortcuts\u2003\u2003Reference only"; font.pixelSize: 11; color: Theme.muted; Layout.fillWidth: true }
-        Label { text: "Ctrl+Tab / Ctrl+Shift+Tab   Cycle tabs"; font.pixelSize: 10; color: Theme.good }
+        Label { text: root.filtered.length + (root.filtered.length === 1 ? " shortcut" : " shortcuts") + " · Reference only"; font.pixelSize: Theme.supportSize; color: Theme.muted; Layout.fillWidth: true }
+        Label { text: "Ctrl+Tab / Ctrl+Shift+Tab   Cycle tabs"; font.pixelSize: Theme.shortcutSize; color: Theme.good }
     }
     Shortcut { sequence: "Ctrl+Tab"; onActivated: root.cycleTab(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; onActivated: root.cycleTab(-1) }
@@ -222,7 +226,6 @@ ColumnLayout {
     Shortcut { sequence: "Alt+W"; onActivated: root.selectScope("workspace") }
     Shortcut { sequence: "Alt+A"; onActivated: root.selectScope("installed") }
     Shortcut { sequence: "Alt+S"; onActivated: root.focusInitial() }
-    Shortcut { sequence: "Alt+R"; autoRepeat: false; onActivated: shell.refreshBindings() }
     Repeater {
         model: 9
         delegate: Item {

@@ -1,19 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     objectName: "power-panel"
     required property var shell
     property bool advanced: false
     property bool awaitingInitialFocus: false
     readonly property bool busy: !!shell.powerPending
-    readonly property int panelHeight: 380
     readonly property var actionsModel: [
         { id: "lock", text: "󰌾  Lock", key: "L" }, { id: "logout", text: "󰍃  Log out", key: "E" },
         { id: "reboot", text: "󰜉  Restart", key: "R" }, { id: "shutdown", text: "⏻  Shut down", key: "S" }
     ]
-    implicitHeight: 300
     spacing: 12
     RowLayout {
         Layout.fillWidth: true; spacing: 10
@@ -29,16 +27,14 @@ ColumnLayout {
             Keys.onDownPressed: root.moveAdvanced(2, 1)
             Keys.onRightPressed: root.moveAdvanced(2, 1)
         }
-        Label { text: root.advanced ? "Advanced boot options" : "Session & power"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
+        Label { text: root.advanced ? "Advanced boot options" : "Session & power"; font.pixelSize: Theme.titleSize; font.weight: Font.DemiBold; Layout.fillWidth: true }
     }
-    Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-        text: root.advanced ? "Reboot once without changing your default boot order." : "Take a break, or call it a day."
-        color: Theme.muted
+    HintText {
+        text: root.advanced ? "Reboot once without changing your default boot order." : "Actions take effect immediately. Save your work first."
     }
     GridLayout {
         visible: !root.advanced
-        Layout.fillWidth: true; columns: 2; rowSpacing: 8; columnSpacing: 8
+        Layout.fillWidth: true; columns: 2; uniformCellWidths: true; rowSpacing: 8; columnSpacing: 8
         Repeater {
             id: actions
             model: root.actionsModel
@@ -47,21 +43,29 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 objectName: "power-" + modelData.id
-                Layout.fillWidth: true; implicitHeight: 50
+                Layout.fillWidth: true; implicitHeight: 58
+                background: Rectangle {
+                    radius: 8
+                    color: actionButton.hovered || actionButton.down ? Theme.hover : Theme.raised
+                    border.width: actionButton.visualFocus ? 1 : 0
+                    border.color: Theme.accent
+                }
                 enabled: !root.busy
                 text: modelData.text + "  [" + modelData.key + "]"
                 Accessible.name: ({ lock: "Lock session", logout: "Log out", reboot: "Restart computer", shutdown: "Shut down computer" })[modelData.id]
                 Accessible.description: "Shortcut: " + modelData.key
                 contentItem: RowLayout {
                     spacing: 10
-                    Item { Layout.fillWidth: true }
-                    Label { text: actionButton.modelData.text }
+                    Label {
+                        Layout.fillWidth: true
+                        text: actionButton.modelData.text
+                        color: !actionButton.enabled ? Theme.muted : actionButton.modelData.id === "shutdown" ? Theme.dangerText : Theme.text
+                    }
                     Label {
                         objectName: "power-shortcut-" + actionButton.modelData.id
                         text: actionButton.modelData.key
                         font.family: Theme.mono; font.pixelSize: 12; color: Theme.good
                     }
-                    Item { Layout.fillWidth: true }
                 }
                 onClicked: root.choose(modelData.id)
                 Keys.onLeftPressed: root.move(index, -1, 0)
@@ -87,7 +91,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !root.advanced
         enabled: !root.busy
-        text: "Advanced options"
+        text: "Advanced options  " + Icons.forward
         showShortcut: true; hintShortcut: "A"
         onClicked: root.showAdvanced()
         Keys.onTabPressed: root.focusAction(0)
@@ -114,7 +118,8 @@ ColumnLayout {
                     ActionButton {
                         id: bootButton
                         objectName: "power-" + modelData.id
-                        Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 110
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: Math.max(110, contentItem.implicitHeight + 20)
+                        disabledHint: root.busy ? "Reboot requested." : capability.reason || "Checking support…"
                         text: modelData.text
                         Accessible.name: modelData.id === "firmware" ? "Reboot to UEFI / BIOS settings" : "Show bootloader menu once"
                         Accessible.description: modelData.description + ". " + (capability.reason || "Checking support") + ". Shortcut: " + modelData.key
@@ -125,7 +130,7 @@ ColumnLayout {
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 10
                                 Item { Layout.fillWidth: true }
-                                Label { text: modelData.text }
+                                Label { text: modelData.text; color: bootButton.enabled ? Theme.text : Theme.muted }
                                 Label {
                                     objectName: "power-shortcut-" + modelData.id
                                     text: modelData.key
@@ -142,7 +147,7 @@ ColumnLayout {
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
                                 text: capability.reason || "Checking support…"
                                 horizontalAlignment: Text.AlignHCenter
-                                font.pixelSize: 10; color: Theme.muted
+                                font.pixelSize: Theme.supportSize; color: Theme.muted
                             }
                             Item { Layout.fillHeight: true }
                         }
@@ -177,7 +182,8 @@ ColumnLayout {
         text: "<font color='" + Theme.good + "'>Arrows / Tab</font> to move&emsp;&emsp;<font color='" + Theme.good
             + "'>Enter</font> to select&emsp;&emsp;<font color='" + Theme.good + "'>Esc</font> to " + (root.advanced ? "go back" : "close")
         textFormat: Text.RichText
-        font.pixelSize: 11; color: Theme.muted
+        Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        font.pixelSize: Theme.shortcutSize; color: Theme.muted
     }
     function focusAction(index) { if (actions.itemAt(index)) actions.itemAt(index).forceActiveFocus(Qt.TabFocusReason); }
     function focusInitial() { focusAction(0); }

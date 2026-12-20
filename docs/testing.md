@@ -16,7 +16,7 @@ python -B scripts/test_atelier.py all --report /tmp/opencode/atelier-results.jso
 | Tier | Boundary | Requirements |
 | --- | --- | --- |
 | `core` | Existing unit and integration tests, including disposable Git repositories/homes for setup and updater safety | Python; individual tests report optional missing tools as skipped |
-| `api` | Atelier controller → pinned official client → real OpenCode request validation | Node, OpenCode 2.4.x or 2.5.x, installed pinned Atelier client |
+| `api` | Atelier controller → pinned official client → real OpenCode request validation | Node, stable OpenCode 2.x from 2.4.0, installed pinned Atelier client |
 | `ui` | Rendered command center and AI panel, keyboard navigation, missing icons, shortcut tabs, contrast checks | Node, Quickshell and its Qt/QML dependencies |
 
 API and UI checks fail if prerequisites are missing or a selected test skips.
@@ -52,6 +52,10 @@ of changing audio, Bluetooth, power or sessions.
 Coverage includes:
 
 - AI and launcher keyboard workflows at 1×, 1.5× and 2×.
+- At those scales, the desktop fixture checks six bar widths from 480 to
+  1440 logical pixels, workspace scrolling, Wi-Fi password clearing, sound
+  focus, leap-day navigation, Do Not Disturb history and the painted OSD level.
+  The fixture renders the bar and OSD contents without Wayland layer surfaces.
 - Launcher relevance: exact app names beat incidental control matches, typo and
   acronym matches stay local, power actions receive no typo correction, and
   typing/highlighting never executes anything. JavaScript ranking tests also
@@ -95,6 +99,9 @@ Coverage includes:
 - Core AirPlay protocol fixtures cover stable Doubletake upgrades, required CLI
   flags, socket ownership, startup response validation, PIN/password transport
   and audio-only receiver filtering. Real AirPlay capture is not run.
+- Offscreen tests load the sharing, clipboard and power panels in a floating
+  test window. Fake services record pairing, stop, clipboard actions, keyboard
+  navigation and power requests. Wayland placement still requires a native test.
 - Command pins use isolated account-local persistence. Rendered keyboard tests
   cover pin/unpin, ordering and reconnect without replay at 1×, 1.5× and 2×.
 - Display controls use fake compositor responses, the actual Lua rule adapter
@@ -146,8 +153,9 @@ ATELIER_GUI_TESTS=1 python -B -m unittest discover -s tests -p test_atelier_gui.
 
 ## CI and machine-local checks
 
-`.github/workflows/atelier-regression.yml` runs all three tiers in an Arch
-container against OpenCode 2.4.1, 2.4.2 and 2.5.1. It installs the official pinned client,
+`.github/workflows/ci.yml` runs all three tiers in an Arch
+container against OpenCode 2.4.1, 2.4.2, 2.5.1 and npm's `latest` release.
+It logs the resolved CLI version, installs the official pinned client,
 uses no provider credentials and uploads the JSON coverage report. The workflow
 needs its first GitHub run before CI success can be claimed.
 

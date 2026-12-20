@@ -12,10 +12,10 @@ See the [accessibility pass](accessibility.md) for panel keyboard shortcuts,
 focus/scroll behavior, contrast checks, enlarged rendering, reduced motion and
 the remaining manual assistive-technology checks.
 
-The right side runs left-to-right as **Media → Tray → Keep awake → Battery →
+The right side runs left-to-right as **Sharing → Media → Tray → Keep awake → Battery →
 Connectivity → Sound → Date/time → Notifications → separator → Power**, with
-conditional media/tray/battery entries, compact 4px gaps between groups and tighter spacing within
-them. Buttons size to their content with 10px padding on each side. Content reserves
+conditional sharing/media/tray/battery entries, 4px gaps between groups and tighter spacing within
+them. At 960 logical pixels and above, buttons have 10px padding on each side. Content reserves
 space for both the font advance and visible glyph bounds, so fallback icons are
 visually centered without overflowing the content area. Volume and clock retain
 tabular digits but have no reserved widths. Connectivity is a single icon for
@@ -25,6 +25,11 @@ icons are subdued, with accents reserved for active connections, protection,
 keep-awake, DND/notifications, charging and low battery. Cast lives in the
 Connectivity panel rather than taking permanent bar space. Bluetooth also lives
 there, with on/off/connected status and access to its full device manager.
+
+Below 1400 logical pixels the clock moves the date into its hint. Below 960,
+Applications, sharing and volume use icons with tighter spacing. The window
+title disappears when less than 100 pixels remain. Scroll over the workspace
+strip to reach extra workspaces. Changing workspaces reveals the active one.
 
 The Applications button centers its grid icon and caption independently by
 visible glyph bounds, avoiding fallback-font baseline drift while retaining equal
@@ -98,7 +103,7 @@ casting. Removing them would remove features that Atelier still delegates.
 | Super+F1 / command center → Keyboard shortcuts | Desktop plus current-workspace application tabs, opening on the previously focused app. Ghostty configuration and detected workspace-local terminal-tool references. All installed searches available profiles for open or closed apps/tools; uninstalled tools are hidden. Source-labelled shortcuts, category/search filtering, Ctrl+Tab tab cycling, and Arrow/PageUp/PageDown scrolling. Reference only, never executes shortcuts. See [shortcut profiles and detection limits](hyprland-keybindings.md). |
 | Super+V | Searchable RAM-only clipboard picker for text and PNGs, larger selected-image previews, explicit text-truncation details, keyboard selection, copy/delete, pause, clear and optional expiry. Copy never automatically pastes. Source-marked sensitive offers are skipped; unmarked secrets can still be remembered. See [clipboard privacy and limits](clipboard.md). |
 | Super+Ctrl+S / Connectivity → Screen sharing | Native AirPlay controls via optional Doubletake, with discovery, private pairing, encoder choices, status and Stop. Miracast/Chromecast delegate to owned Network Displays without forcing an AMD driver. See [casting setup and NVIDIA validation](casting.md). |
-| Workspace buttons | Selected: amber number, amber outline and raised background. Occupied but unselected: amber number only; empty: muted number. Occupancy uses the compositor's actual window count on that output, not merely a workspace record. Hover/keyboard-focus cues remain; hints show window counts. Compact padding keeps numbers centered and multi-digit labels expand instead of clipping. Bars follow output creation/removal. |
+| Workspace buttons | Selected: amber number, short amber underline and raised background. Occupied but unselected: amber number only; empty: muted number. Occupancy uses the compositor's actual window count on that output, not merely a workspace record. Hover/keyboard-focus cues remain; hints show window counts. Compact padding keeps numbers centered and multi-digit labels expand instead of clipping. Bars follow output creation/removal. |
 | Volume in the bar | Always-visible volume/mute state; hovering and scrolling adjusts five percentage points per notch; click opens the 0–100% slider and mute. Scrolling the slider uses the same steps; right-click or Advanced opens pavucontrol. Unavailable state is explicit. |
 | Network | Wi-Fi/Ethernet connection/IP, cached SSID list, signal/security/saved state, rescan, Wi-Fi on/off, masked password entry, captive-portal sign-in, advanced nmtui. Height follows content rather than filling a large empty panel. |
 | VPN | Protected indicator when active; launching Proton dismisses Connectivity and the app remains responsible for Proton connections. Ordinary persistent NM VPNs can be connected/disconnected in place when Proton is absent. |

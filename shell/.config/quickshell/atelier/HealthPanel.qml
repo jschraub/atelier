@@ -3,7 +3,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import "Focus.js" as Focus
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var shell
     readonly property var service: shell.healthService
@@ -11,41 +11,75 @@ ColumnLayout {
     readonly property var counts: status.counts || {}
     readonly property var destinations: ({ updates: "Desktop updates", displays: "Docking and displays",
         audio: "Sound", audioDevices: "Audio devices", sharing: "Screen sharing", ai: "AI Ask and Work" })
-    readonly property var rows: (status.findings || []).filter(row => filter.currentIndex === 1 || row.state !== "OK")
-    readonly property int panelHeight: 720
+    readonly property var rows: (status.findings || []).filter(row => filter.currentIndex === 1
+        || (filter.currentIndex <= 0 ? row.state !== "OK" : row.state === categories[filter.currentIndex - 2].code))
+    readonly property var categories: [
+        { code: "DRIFT", title: "Needs attention", tint: Theme.dangerText },
+        { code: "UNKNOWN", title: "Unverified", tint: Theme.muted },
+        { code: "OK", title: "Matching", tint: Theme.good }
+    ]
     spacing: 12
-    function focusInitial() { refreshButton.forceActiveFocus(Qt.TabFocusReason); }
-    Shortcut { sequence: "Alt+R"; enabled: !service.busy; autoRepeat: false; onActivated: service.refresh() }
+    function focusInitial() { header.refreshButton.forceActiveFocus(Qt.TabFocusReason); }
+    PanelHeader {
+        id: header
+        title: "Desktop health"
+        refreshName: "health-refresh"
+        refreshLabel: "Refresh health"
+        busy: root.service.busy
+        onRefreshRequested: root.service.refresh()
+        StatusBadge { visible: service.busy || service.stale; statusCode: service.busy ? "BUSY" : "STALE" }
+        InfoButton {
+            id: scope
+            panel: root
+            Accessible.name: "About desktop health checks"
+            detail: "Read-only snapshot of packages, configuration and session state. Refresh after changes. Running services cannot confirm hardware operation."
+        }
+    }
+    HintText { visible: scope.selected; text: scope.detail }
     RowLayout {
-        Layout.fillWidth: true
-        Label { text: "Desktop health"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
-        StatusBadge { statusCode: service.busy ? "BUSY" : service.stale ? "STALE" : counts.DRIFT ? "DRIFT" : "UNKNOWN" }
-    }
-    Label {
-        text: "Read-only checks against current packages, configuration and session state. Opening never repairs, installs, restarts services or reads credentials."
-        color: Theme.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
-    }
-    Label {
         objectName: "health-summary"
-        text: !status.checked_at ? "No completed health check yet."
-            : (service.stale ? "Stale snapshot · " : "") + (counts.DRIFT || 0) + " need attention · "
-              + (counts.UNKNOWN || 0) + " unverified · " + (counts.OK || 0) + " matching checks"
-        color: service.stale ? Theme.accent : counts.DRIFT ? Theme.dangerText : Theme.text
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        visible: !!status.checked_at
+        Layout.fillWidth: true
+        uniformCellSizes: true
+        Repeater {
+            model: root.categories
+            ActionButton {
+                id: metric
+                required property var modelData
+                required property int index
+                objectName: "health-count-" + modelData.code
+                Layout.fillWidth: true
+                selected: filter.currentIndex === index + 2
+                Accessible.selected: selected
+                readonly property int total: root.counts[modelData.code] || 0
+                text: modelData.title + ": " + total
+                hint: "Filter checks: " + modelData.title
+                onClicked: filter.currentIndex = selected ? 0 : index + 2
+                contentItem: RowLayout {
+                    spacing: 10
+                    Label {
+                        text: metric.total
+                        font.pixelSize: Theme.metricSize
+                        color: service.stale || !metric.total ? Theme.muted : metric.modelData.tint
+                    }
+                    Label { text: metric.modelData.title; Layout.fillWidth: true; color: metric.selected ? Theme.accent : Theme.text }
+                }
+            }
+        }
     }
     Label {
-        text: status.checked_at ? "Completed: " + status.checked_at + (status.machine ? " · " + status.machine : "")
-            + "\nA snapshot, not continuous monitoring. Refresh after changes. Hardware checks are not inferred from service activity."
+        text: status.checked_at ? "Checked " + Qt.formatDateTime(new Date(status.checked_at), "d MMM yyyy, HH:mm") + (status.machine ? " · " + status.machine : "")
             : service.busy ? "Checking the setup and session. This can take up to two minutes." : "Select Refresh to inspect."
         color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
     }
     SelectField {
         id: filter; objectName: "health-filter"; Layout.fillWidth: true
-        Accessible.name: "Health findings filter"; model: ["Needs attention and unverified", "All checks"]
+        Accessible.name: "Health findings filter"; model: ["Needs attention and unverified", "All checks"].concat(root.categories.map(c => c.title))
     }
     ListView {
         id: list; objectName: "health-findings"
-        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 160
+        Layout.fillWidth: true; Layout.fillHeight: true
+        Layout.preferredHeight: Math.min(460, Math.max(120, contentHeight))
         model: root.rows; spacing: 12; clip: true
         Controls.ScrollBar.vertical: ScrollHandle {}
         delegate: ColumnLayout {
@@ -54,21 +88,27 @@ ColumnLayout {
             required property int index
             Keys.onDownPressed: Focus.row(list, index + 1)
             Keys.onUpPressed: Focus.row(list, index - 1)
-            width: list.width; spacing: 5
+            width: list.width - 12; spacing: 5
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: row.modelData.group; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true }
+                Label { text: row.modelData.group; color: Theme.muted; font.pixelSize: Theme.supportSize; Layout.fillWidth: true }
                 StatusBadge { statusCode: service.stale ? "STALE" : row.modelData.state }
             }
-            Label { text: row.modelData.label; font.weight: Font.Medium; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
-            Label { text: row.modelData.detail; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
-            ActionButton {
-                objectName: "health-open-" + row.index
-                visible: !!root.destinations[row.modelData.panel]
-                text: root.destinations[row.modelData.panel] || ""
-                Accessible.name: "Open " + text + " for " + row.modelData.label
-                hint: "Opens the panel only. Repairs and changes need their own explicit approval."
-                onClicked: shell.open(row.modelData.panel, shell.menuScreen)
+            RowLayout {
+                Layout.fillWidth: true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: row.modelData.label; font.weight: Font.Medium; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                    HintText { text: row.modelData.detail }
+                }
+                ActionButton {
+                    objectName: "health-open-" + row.index
+                    visible: !!root.destinations[row.modelData.panel]
+                    text: root.destinations[row.modelData.panel] ? root.destinations[row.modelData.panel] + "  " + Icons.forward : ""
+                    Accessible.name: "Open " + root.destinations[row.modelData.panel] + " for " + row.modelData.label
+                    hint: "Opens the panel only. Repairs and changes need their own explicit approval."
+                    onClicked: shell.open(row.modelData.panel, shell.menuScreen)
+                }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
         }
@@ -87,12 +127,6 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        ActionButton {
-            id: refreshButton; objectName: "health-refresh"
-            text: service.busy ? "Checking…" : "Refresh health"; enabled: !service.busy
-            hintShortcut: "Alt+R"; showShortcut: true
-            onClicked: service.refresh()
-        }
         Item { Layout.fillWidth: true }
         ActionButton { objectName: "health-updates"; text: "Setup and updates"; onClicked: shell.open("updates", shell.menuScreen) }
     }

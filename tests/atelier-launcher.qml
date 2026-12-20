@@ -163,6 +163,7 @@ ShellRoot {
                 query: find(launcher, "command-search").text,
                 focused: find(launcher, "command-search").activeFocus,
                 requests: fake.requests, panel: fake.panel, busy: controls.busy,
+                panelHeight: launcher.panelHeight, selectedMode: !!find(launcher, "command-mode-" + launcher.mode)?.selected,
                 bluetooth: adapter.enabled, quiet: notification.dnd, message: fake.message,
                 device: services.selection, playing: player.isPlaying, next: player.nextCount,
                 fileHidden: fileFake.hidden, fileParent: launcher.parentFile ? launcher.parentFile.name : "",

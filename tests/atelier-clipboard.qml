@@ -42,7 +42,7 @@ ShellRoot {
         function close() { panel = ""; }
     }
     Atelier.MenuWindow { id: menu; shell: fakeShell }
-    Item { parent: menu.contentItem; TestEvent { id: events } }
+    Item { parent: menu.contentItem; TestCase { id: keyboard; when: false } }
     function find(item, name) {
         if (!item) return null;
         if (item.objectName === name) return item;
@@ -62,8 +62,10 @@ ShellRoot {
             fakeService.items = fakeService.allItems;
         }
         function search(text: string): void { find(menu.contentItem, "clipboard-search").text = text; }
-        function key(name: string): bool { return events.keyClick(Qt["Key_" + name], Qt.NoModifier, 0); }
-        function removeKey(): bool { return events.keyClick(Qt.Key_Delete, Qt.ControlModifier, 0); }
+        function key(name: string): void {
+            menu.contentItem.Window.window.requestActivate();
+            keyboard.keySequence(name);
+        }
         function click(name: string): bool {
             const button = find(menu.contentItem, name);
             if (!button || !button.enabled) return false;

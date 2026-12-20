@@ -51,7 +51,7 @@ ShellRoot {
         function close() { panel = ""; }
     }
     Atelier.MenuWindow { id: menu; shell: fakeShell }
-    Item { parent: menu.contentItem; TestEvent { id: events } }
+    Item { parent: menu.contentItem; TestCase { id: keyboard; when: false } }
     function find(item, name) {
         if (!item) return null;
         if (item.objectName === name) return item;
@@ -62,12 +62,15 @@ ShellRoot {
         target: "test"
         function click(name: string): bool {
             const button = find(menu.contentItem, name);
-            if (!button || !button.enabled) return false;
+            if (!button || !button.visible || !button.enabled) return false;
             button.clicked(); return true;
         }
         function secret(): void { find(menu.contentItem, "sharing-credential").text = "fixture-secret"; }
         function refresh(): void { service.state = JSON.parse(JSON.stringify(service.state)); }
-        function key(name: string): bool { return events.keyClick(Qt["Key_" + name], Qt.NoModifier, 0); }
+        function key(name: string): void {
+            menu.contentItem.Window.window.requestActivate()
+            keyboard.keySequence(name)
+        }
         function status(): string {
             const field = find(menu.contentItem, "sharing-credential");
             const active = menu.contentItem.Window.activeFocusItem;

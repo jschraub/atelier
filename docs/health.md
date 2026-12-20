@@ -22,6 +22,7 @@ applies only to that specific package/file/service check. Service activity is
 not proof of working audio, casting, charging, docking, authentication or AI
 inference. Those checks remain explicitly unverified.
 
+Choose a count to filter by that status. Choose it again to return to the default.
 The default view shows failures and unverified checks. **All checks** includes
 matching checks. Each result has a label and an explanation. Relevant panel
 buttons navigate only; setup repairs, display changes and AI requests still need

@@ -30,13 +30,16 @@ these shortcuts, also listed in **Super+F1**:
   notification and shortcut-category lists. Search fields retain their existing
   navigation behavior; virtualized lists bring further rows into view.
 - Calendar dates support **Left/Right** for a day and **Up/Down** for a week,
-  including crossing a month boundary.
+  including crossing a month boundary. **Page Up/Down** changes months and
+  selects the last day if the destination month is shorter.
+- In Connectivity, **Alt+R** rescans when Wi-Fi is on. **Escape** during
+  password entry clears the field and returns to the network list.
 - **Space / Enter** activate buttons, alongside the existing explicit
   launcher/clipboard/power shortcuts. **Escape** closes
   desktop panels without moving focus into the underlying application first.
 - Keyboard focus gets an amber outline; sliders get a ring around the handle.
-  Mouse focus alone does not leave a button outline. Selected workspaces keep
-  their existing persistent outline.
+  Mouse focus alone does not leave a button outline. A short amber underline
+  marks the current workspace even while keyboard focus moves elsewhere.
 - Button descriptions/tooltips appear on keyboard focus as well as hover.
   Shortcut hints remain green, without adding Power keycap backgrounds.
 - Power shortcuts remain immediate: opening the panel and pressing **S** shuts

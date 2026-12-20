@@ -316,6 +316,7 @@ class Sharing:
             self.terminate(self.network)
             self.daemon = self.network = None
             self.devices, self.streams = [], []
+            self.status_known = True
             self.message = 'Owned sharing processes stopped. External sharing applications are not controlled.'
 
 

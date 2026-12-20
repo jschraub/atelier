@@ -6,6 +6,16 @@ Controls.AbstractButton {
     id: root
     property bool selected: false
     property bool dangerous: false
+    property bool primary: false
+    property string disabledHint: ""
+    readonly property string explanation: !enabled && disabledHint ? disabledHint : hint
+    readonly property bool showSelection: selected || (primary && enabled)
+    readonly property bool hintTarget: hovered || visualFocus || disabledHover.hovered
+    HoverHandler {
+        id: disabledHover
+        enabled: !root.enabled && !!root.explanation
+        blocking: false
+    }
     property string hint: ""
     property string hintShortcut: ""
     property bool showShortcut: false
@@ -17,12 +27,11 @@ Controls.AbstractButton {
     property bool hintReady: false
     function updateHint() {
         hintReady = false;
-        if ((hovered || visualFocus) && enabled && !pressed && hint.length > 0) hintDelay.restart();
+        if (hintTarget && !pressed && explanation.length > 0) hintDelay.restart();
         else hintDelay.stop();
     }
-    onHoveredChanged: updateHint()
-    onVisualFocusChanged: updateHint()
-    onHintChanged: updateHint()
+    onHintTargetChanged: updateHint()
+    onExplanationChanged: updateHint()
     onHintShortcutChanged: updateHint()
     onEnabledChanged: updateHint()
     onPressedChanged: updateHint()
@@ -35,7 +44,7 @@ Controls.AbstractButton {
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat && enabled) clicked(); }
     background: Rectangle {
         radius: 7
-        color: root.down ? Theme.hover : root.hovered || root.selected || root.visualFocus ? Theme.raised : "transparent"
+        color: root.down ? Theme.hover : root.hovered || root.showSelection || root.visualFocus ? Theme.raised : "transparent"
         border.width: root.visualFocus ? 1 : 0
         border.color: Theme.accent
         Behavior on color { enabled: !Theme.reducedMotion; ColorAnimation { duration: 100 } }
@@ -64,7 +73,7 @@ Controls.AbstractButton {
             height: content.height
             text: root.text
             horizontalAlignment: Text.AlignLeft
-            color: root.dangerous ? Theme.dangerText : root.selected ? Theme.accent : root.textColor
+            color: !root.enabled && !root.selected ? Theme.muted : root.dangerous ? Theme.dangerText : root.showSelection ? Theme.accent : root.textColor
             font.features: root.tabularDigits ? ({ "tnum": 1 }) : ({})
         }
         Label {
@@ -74,7 +83,7 @@ Controls.AbstractButton {
             visible: root.showShortcut && !!root.hintShortcut
             text: root.hintShortcut
             color: Theme.good
-            font.family: Theme.mono; font.pixelSize: 10
+            font.family: Theme.mono; font.pixelSize: Theme.shortcutSize
         }
     }
     PopupWindow {
@@ -86,7 +95,7 @@ Controls.AbstractButton {
         anchor.gravity: Edges.Bottom
         anchor.adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
         grabFocus: false
-        visible: root.hintReady && (root.hovered || root.visualFocus) && root.enabled && !root.pressed && root.hint.length > 0
+        visible: root.hintReady && root.hintTarget && !root.pressed && root.explanation.length > 0
         implicitWidth: Math.min(360, hintMeasure.implicitWidth + (root.hintShortcut ? shortcutText.implicitWidth + 8 : 0) + 24)
         implicitHeight: hintText.implicitHeight + 16
         color: "transparent"
@@ -95,8 +104,8 @@ Controls.AbstractButton {
         Label {
             id: hintMeasure
             visible: false
-            text: root.hint
-            font.pixelSize: 12
+            text: root.explanation
+            font.pixelSize: Theme.supportSize
             wrapMode: Text.NoWrap
             elide: Text.ElideNone
         }
@@ -105,9 +114,9 @@ Controls.AbstractButton {
             id: hintText
             x: 12; y: 8
             width: tooltip.width - 24 - (root.hintShortcut ? shortcutText.implicitWidth + 8 : 0)
-            text: root.hint
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
+            text: root.explanation
+            font.pixelSize: Theme.supportSize
+            wrapMode: Text.Wrap
             elide: Text.ElideNone
             textFormat: Text.PlainText
         }
@@ -121,7 +130,7 @@ Controls.AbstractButton {
         }
     }
     Accessible.name: text
-    Accessible.description: hint + (hintShortcut ? (hint ? "\n" : "") + "Shortcut: " + hintShortcut : "")
+    Accessible.description: explanation + (hintShortcut ? (explanation ? "\n" : "") + "Shortcut: " + hintShortcut : "")
     Accessible.checkable: accessibleToggle
     Accessible.checked: accessibleToggle && selected
 }

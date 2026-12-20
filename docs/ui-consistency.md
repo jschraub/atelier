@@ -4,6 +4,20 @@ Shared controls retain graphite surfaces, amber selection/focus, semantic
 green/red statuses and green keyboard hints. No authentication window or
 machine-specific policy is changed by this desktop consistency pass.
 
+- `AdaptivePanel` sizes a menu card from its contents. Bound long lists with
+  `Layout.preferredHeight` and keep scrolling inside the list. `MenuWindow`
+  caps the whole card to the available screen.
+- `PanelHeader` places Back before the title. Set `refreshLabel` to enable
+  refresh and Alt+R. While `busy`, the refresh button stays the same size
+  and shows an amber activity line, static with reduced motion.
+- `InfoButton` shows `detail` on hover or keyboard focus. Set `panel` to
+  the owning `AdaptivePanel`. Show the same text inline with `HintText`
+  when selected. Enter or click pins one explanation, Escape dismisses it.
+- `DetailRow` pairs a wrapping label with a selectable plain-text value.
+  Use `Theme` text sizes and the `Icons` glyphs for shared desktop controls.
+- `ActionButton.primary` highlights an available action. `selected` marks
+  an existing choice even when it cannot be selected again. Set `disabledHint`
+  to explain an unavailable action without enabling it or adding a tab stop.
 - Buttons and list rows use a one-pixel amber keyboard focus ring. Search,
   dropdown and multiline input fields keep their neutral one-pixel border and
   turn it amber only for keyboard focus. Mouse focus alone does not add amber.

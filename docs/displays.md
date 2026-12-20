@@ -8,7 +8,10 @@ connection, not proof of a particular dock model or working USB/network devices.
 
 ## Reviewed session changes
 
-Choose a connected output, then review one change:
+Select a numbered display on the map or use the picker below it. The map
+shows the current logical layout. Disabled displays remain in the picker.
+Expand **Hardware details** for coordinates, color format and power sources.
+Choose one change:
 
 - Enable or disable that output. The last usable display cannot be disabled.
 - Choose an advertised resolution/refresh mode.
@@ -16,7 +19,7 @@ Choose a connected output, then review one change:
 - Place it right, left, above or below another active output. Placement uses
   transformed logical dimensions, including fractional scale.
 
-Selection, typing and focus do not change displays. **Review** prepares a
+Selection, typing and focus do not change displays. **Review change** prepares a
 description. **Apply reviewed change** activates it once. Cancel discards it.
 The helper checks the full topology and lid/power state again before applying,
 then guards output identity and geometry inside the compositor. A hotplug or

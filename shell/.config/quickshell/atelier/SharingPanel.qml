@@ -2,16 +2,24 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var shell
     property var service: shell.sharingService || null
     readonly property var state: service ? service.state : ({})
     readonly property var streams: service ? service.streams : []
-    readonly property var pending: streams.find(s => s.state === "pin_required") || null
+    readonly property var pending: state.statusKnown === false ? null : streams.find(s => s.state === "pin_required") || null
     readonly property string pendingTarget: pending ? pending.target : ""
     readonly property string credentialKind: pending ? pending.credentialKind : ""
-    readonly property int panelHeight: 760
+    property bool networkTab: false
+    property bool settings: false
+    readonly property bool session: streams.length > 0 || state.statusKnown === false
+    readonly property bool receivers: !networkTab && !session && !!state.airplayAvailable
+    readonly property string codec: ({auto: "Auto encoder", nvenc: "NVIDIA", vaapi: "AMD / Intel", none: "Software"})[state.encoder] || "Auto encoder"
+    readonly property string quality: state.resolution === "max" ? "Receiver maximum" : state.resolution === "1280x720" ? "720p" : "1080p"
+    onSessionChanged: if (session) { networkTab = false; settings = false; }
+    onNetworkTabChanged: pinned = null
+    onSettingsChanged: pinned = null
     spacing: 12
     Component.onCompleted: if (service) service.send("status")
     onPendingTargetChanged: {
@@ -23,37 +31,108 @@ ColumnLayout {
     function submit() {
         const target = pendingTarget, value = secret.text;
         secret.text = "";
-        if (service && target && value) service.respond(target, value);
+        if (service && !service.busy && target && value) service.respond(target, value);
     }
     function configure(encoder, resolution, audio) {
         if (service) service.configure(encoder, resolution, audio);
     }
-    RowLayout {
-        Layout.fillWidth: true
-        Label { text: "Screen sharing"; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true }
+    PanelHeader {
+        title: "Screen sharing"
         ActionButton {
             objectName: "sharing-stop"
-            text: "Stop sharing"; dangerous: true
-            enabled: !!root.service && (!!root.state.daemonRunning || !!root.state.networkRunning || root.streams.length > 0)
+            visible: !!root.service && (!!root.state.daemonRunning || !!root.state.networkRunning || root.session)
+            text: root.session || root.state.networkRunning ? "Stop sharing" : "Stop discovery"
+            dangerous: true
+            hint: "Stop all sharing processes started by Atelier"
             onClicked: { secret.text = ""; root.service.send("stop"); }
         }
     }
-    Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: "AirPlay for Apple TV. Miracast and Chromecast open Network Displays. Nothing connects without your selection."
-        font.pixelSize: 12; color: Theme.muted
+    RowLayout {
+        visible: !root.session
+        ActionButton {
+            objectName: "sharing-airplay-tab"
+            text: "AirPlay"; selected: !root.networkTab; Accessible.selected: selected
+            onClicked: root.networkTab = false
+        }
+        ActionButton {
+            objectName: "sharing-network-tab"
+            text: "Miracast / Chromecast"; selected: root.networkTab; Accessible.selected: selected
+            onClicked: root.networkTab = true
+        }
     }
-    Label { text: "AIRPLAY"; color: Theme.accent; font.pixelSize: 11 }
-    Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 11; color: Theme.muted
-        text: "Doubletake is experimental. Do not use it for confidential work. No Apple TV app is required."
+    HintText {
+        visible: !root.networkTab
+        color: Theme.accent
+        text: "AirPlay is experimental. Avoid sharing confidential content."
     }
-    Label {
-        visible: !root.state.airplayAvailable
+    HintText {
+        visible: !root.networkTab && !root.session && !root.state.airplayAvailable
         text: root.service ? "Install the optional casting backend (doubletake + GStreamer plugins)" : "Sharing is disabled in this preview"
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 12
+    }
+    RowLayout {
+        visible: root.receivers
+        Layout.fillWidth: true
+        Label { Layout.fillWidth: true; text: "Available receivers"; font.pixelSize: Theme.sectionSize }
+        ActionButton {
+            objectName: "sharing-discover"
+            text: root.state.daemonRunning ? "Refresh receivers" : "Find receivers"
+            primary: true
+            enabled: !!root.service && !!root.state.airplayAvailable && !root.service.busy
+            onClicked: root.service.send("discover")
+        }
+    }
+    Controls.ScrollView {
+        id: list
+        visible: root.receivers && !!root.service && root.service.devices.length > 0
+        Layout.fillWidth: true; Layout.preferredHeight: Math.min(185, devices.implicitHeight)
+        contentWidth: availableWidth; contentHeight: devices.implicitHeight; clip: true
+        Controls.ScrollBar.vertical: ScrollHandle {}
+        ColumnLayout {
+            id: devices
+            width: list.availableWidth
+            Repeater {
+                model: root.service ? root.service.devices : []
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Label { text: "󰤉"; color: Theme.muted; font.pixelSize: 20 }
+                    Label { text: modelData.name; Layout.fillWidth: true }
+                    ActionButton {
+                        objectName: "sharing-device-" + modelData.target
+                        text: "Connect"
+                        hint: modelData.name + " · " + modelData.target
+                        Accessible.name: "Connect to " + hint
+                        enabled: root.receivers && !!root.service && !root.service.busy
+                        onClicked: root.service.send("connect", { target: modelData.target })
+                    }
+                }
+            }
+        }
+    }
+    EmptyState {
+        Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 8
+        visible: root.receivers && !!root.service && !root.service.devices.length
+        icon: "󰤉"
+        title: root.state.daemonRunning ? "No receivers found yet" : "Connect to an Apple TV"
+        detail: root.state.daemonRunning ? "Check that both devices are on the same network." : "Select Find receivers to start discovery."
+    }
+    Rectangle { visible: root.receivers; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+    RowLayout {
+        visible: root.receivers
+        Layout.fillWidth: true
+        ActionButton {
+            objectName: "sharing-settings"
+            text: (root.settings ? Icons.expand : Icons.forward) + "  Sharing settings"
+            accessibleToggle: true; selected: root.settings
+            onClicked: root.settings = !root.settings
+        }
+        HintText {
+            horizontalAlignment: Text.AlignRight
+            text: root.codec + " · " + root.quality + (root.state.audio ? " · Audio on" : " · Audio off")
+        }
     }
     Flow {
+        visible: root.receivers && root.settings
         Layout.fillWidth: true; spacing: 6
         Repeater {
             model: [{ id: "auto", name: "Auto encoder" }, { id: "nvenc", name: "NVIDIA" },
@@ -69,6 +148,7 @@ ColumnLayout {
         }
     }
     Flow {
+        visible: root.receivers && root.settings
         Layout.fillWidth: true; spacing: 6
         Repeater {
             model: [{ id: "1280x720", name: "720p" }, { id: "1920x1080", name: "1080p" }, { id: "max", name: "Receiver maximum" }]
@@ -90,54 +170,31 @@ ColumnLayout {
         }
     }
     RowLayout {
-        ActionButton {
-            objectName: "sharing-discover"
-            text: root.state.daemonRunning ? "Refresh AirPlay devices" : "Find AirPlay devices"
-            enabled: !!root.service && !!root.state.airplayAvailable && !root.service.busy
-            onClicked: root.service.send("discover")
-        }
+        visible: root.receivers && root.settings
         ActionButton {
             objectName: "sharing-check"
             text: "Check encoders"
             enabled: !!root.service && !root.service.busy
             onClicked: root.service.send("check")
         }
-    }
-    Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 11; color: Theme.muted
-        text: Object.keys(root.state.plugins || {}).length ? "GStreamer elements: " +
-            Object.keys(root.state.plugins).filter(key => root.state.plugins[key]).join(", ") +
-            "\nAvailable elements are not a successful GPU/capture test." : "Capture selection uses the Wayland portal. Start at 1080p / 30 fps."
-    }
-    Controls.ScrollView {
-        Layout.fillWidth: true; Layout.preferredHeight: 140
-        contentWidth: availableWidth; clip: true
-        Controls.ScrollBar.vertical: ScrollHandle {}
-        ColumnLayout {
-            width: parent.width
-            Repeater {
-                model: root.service ? root.service.devices : []
-                ActionButton {
-                    required property var modelData
-                    objectName: "sharing-device-" + modelData.target
-                    Layout.fillWidth: true; alignLeft: true
-                    text: modelData.name + "\u2003" + modelData.target
-                    enabled: !!root.service && !root.service.busy && root.streams.length === 0
-                    onClicked: root.service.send("connect", { target: modelData.target })
-                }
-            }
-            EmptyState {
-                Layout.fillWidth: true; visible: !root.service || root.service.devices.length === 0
-                title: !root.service ? "Screen sharing unavailable" : root.service.busy ? "Finding receivers…" : "No AirPlay receivers listed yet"
-                detail: !root.service ? "Sharing is disabled in this preview." : "Select Find AirPlay devices to discover receivers. Nothing pairs or connects automatically."
-            }
+        InfoButton {
+            id: diagnostics
+            panel: root
+            Accessible.name: "Encoder diagnostics"
+            detail: Object.keys(root.state.plugins || {}).length ? "GStreamer: " +
+                (Object.keys(root.state.plugins).filter(key => root.state.plugins[key]).join(", ") || "No elements detected")
+                + "\nPlugin availability does not confirm GPU capture." : "Check encoders to inspect GStreamer support. Capture uses the Wayland portal."
         }
     }
+    HintText { visible: diagnostics.visible && diagnostics.selected; text: diagnostics.detail }
+    HintText { visible: root.state.statusKnown === false; text: "Sharing status unavailable. Stop sharing before reconnecting."; color: Theme.dangerText }
     Repeater {
         model: root.streams
         Label {
             required property var modelData
             Layout.fillWidth: true; wrapMode: Text.WordWrap
+            visible: root.state.statusKnown !== false
+            font.pixelSize: Theme.sectionSize
             text: modelData.name + "\u2003" + modelData.state.replace(/_/g, " ")
                 + (modelData.state === "streaming" ? "\nEncoder: " + modelData.encoder + (modelData.hardware ? " (hardware)" : " (software / unknown)") : "")
             color: modelData.state === "streaming" ? Theme.good : Theme.accent
@@ -158,17 +215,16 @@ ColumnLayout {
         }
         ActionButton { objectName: "sharing-submit"; text: "Pair"; enabled: secret.text.length > 0 && !!root.service && !root.service.busy; onClicked: root.submit() }
     }
-    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
-    Label { text: "MIRACAST / CHROMECAST"; color: Theme.accent; font.pixelSize: 11 }
+    HintText {
+        visible: root.networkTab
+        text: root.state.networkAvailable ? "Choose a receiver, pair and configure audio in Network Displays. Miracast requires Wi-Fi Direct." : "Network Displays is unavailable."
+    }
     ActionButton {
+        visible: root.networkTab
         objectName: "sharing-network"
         text: root.state.networkRunning ? "Network Displays is open" : "Open Network Displays ↗"
         enabled: !!root.service && !!root.state.networkAvailable && !root.service.busy && !root.state.networkRunning
         onClicked: root.service.send("network")
-    }
-    Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 11; color: Theme.muted
-        text: "Receiver selection, pairing and audio for these protocols stay in Network Displays. Miracast needs Wi-Fi Direct support. Casting is not automatically resumed after a helper restart."
     }
     Label {
         visible: !!root.service && !!root.service.message

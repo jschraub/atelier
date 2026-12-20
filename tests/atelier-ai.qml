@@ -113,6 +113,7 @@ ShellRoot {
         }
         function status(): string {
             return JSON.stringify({ mode: service.mode, draft: service.draft, requests: service.requests,
+                panelHeight: panel.panelHeight, pinned: !!panel.pinned,
                 selected: service.selectedSession ? service.selectedSession.id : "", creating: panel.creating,
                 panel: fake.panel, focused: window.contentItem.Window.activeFocusItem
                     ? window.contentItem.Window.activeFocusItem.objectName : "",

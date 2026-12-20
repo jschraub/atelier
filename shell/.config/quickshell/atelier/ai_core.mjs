@@ -13,9 +13,10 @@ export class AIError extends InputError {
     }
 }
 export function requireSupportedServer(version) {
-    if (typeof version !== "string" || !/^2\.(4|5)\.\d+$/.test(version))
+    const stable = typeof version === "string" && /^2\.(0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.exec(version);
+    if (!stable || Number(stable[1]) < 4)
         throw new AIError("incompatible",
-            "Atelier requires OpenCode 2.4.x or 2.5.x. Review AI setup before sending.", "setup");
+            "Atelier requires stable OpenCode 2.x starting at 2.4.0. Review AI setup before sending.", "setup");
 }
 
 export function publicError(error) {

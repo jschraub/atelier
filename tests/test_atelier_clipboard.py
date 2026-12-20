@@ -21,6 +21,8 @@ class ClipboardUiTest(unittest.TestCase):
             config = Path(directory) / 'atelier'
             shutil.copytree(ROOT / 'shell/.config/quickshell/atelier', config)
             shutil.copyfile(ROOT / 'tests/atelier-clipboard.qml', config / 'test.qml')
+            if os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
+                shutil.copyfile(ROOT / 'tests/menu-offscreen.qml', config / 'MenuWindow.qml')
             def chunk(kind, data):
                 return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
             (config / 'clipboard.png').write_bytes(b'\x89PNG\r\n\x1a\n' +
@@ -41,14 +43,18 @@ class ClipboardUiTest(unittest.TestCase):
                 self.assertIsNone(process.poll())
                 self.assertTrue(state()['plainText'])
                 self.assertEqual(state()['index'], 0)
-                self.assertEqual(ipc('key', 'Down').strip(), 'true')
+                ipc('key', 'Down')
                 self.assertEqual(state()['index'], 1)
                 time.sleep(.05)
                 self.assertTrue(state()['imageVisible'])
                 self.assertGreaterEqual(state()['imageHeight'], 160)
                 self.assertTrue(state()['imageReady'])
                 self.assertIn('1 × 1', state()['details'])
-                self.assertEqual(ipc('removeKey').strip(), 'true')
+                ipc('click', 'clipboard-preview-toggle')
+                self.assertFalse(state()['imageVisible'])
+                self.assertEqual(state()['copies'], [])
+                ipc('click', 'clipboard-preview-toggle')
+                ipc('key', 'Ctrl+Delete')
                 self.assertEqual(state()['count'], 1)
                 self.assertEqual(state()['copies'], [])
                 self.assertEqual(ipc('click', 'clipboard-pause').strip(), 'true')
@@ -57,7 +63,7 @@ class ClipboardUiTest(unittest.TestCase):
                 self.assertEqual(state()['matches'], 0)
                 ipc('search', 'first'); time.sleep(.12)
                 self.assertEqual(state()['matches'], 1)
-                self.assertEqual(ipc('key', 'Return').strip(), 'true')
+                ipc('key', 'Return')
                 self.assertEqual(state()['copies'], ['first'])
                 self.assertEqual(state()['panel'], '')
                 ipc('open')
@@ -76,7 +82,7 @@ class ClipboardUiTest(unittest.TestCase):
                 self.assertEqual(ipc('click', 'clipboard-clear').strip(), 'true')
                 self.assertEqual(state()['count'], 0)
                 self.assertEqual(state()['copies'], [])
-                self.assertEqual(ipc('key', 'Escape').strip(), 'true')
+                ipc('key', 'Escape')
                 self.assertEqual(state()['panel'], '')
             finally:
                 process.terminate(); process.wait(timeout=8)

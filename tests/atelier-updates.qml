@@ -36,6 +36,7 @@ ShellRoot {
         }
         function status(): string {
             return JSON.stringify({
+                panelHeight: panel.panelHeight,
                 started: service.started, available: service.available, busy: service.busy,
                 terminal: service.terminalOpen, data: service.status, checked: service.checkedAt,
                 setup: service.setupAudit,

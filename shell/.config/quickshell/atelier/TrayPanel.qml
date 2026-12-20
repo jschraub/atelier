@@ -4,15 +4,24 @@ import QtQuick.Layouts
 import Quickshell
 import "Focus.js" as Focus
 
-ColumnLayout {
+AdaptivePanel {
     id: root
     required property var shell
     property var service: shell.desktopServices || null
     property var currentMenu: null
     property var breadcrumbs: []
+    property string application: ""
+    function openMenu(item) {
+        application = item.title || item.id;
+        currentMenu = item.menu;
+    }
+    function dismiss() {
+        if (!currentMenu) return false;
+        currentMenu = breadcrumbs[breadcrumbs.length - 1] || null;
+        breadcrumbs = breadcrumbs.slice(0, -1);
+        return true;
+    }
     readonly property var menuEntries: opener.children.values
-    readonly property int panelHeight: 470
-    spacing: 10
     QsMenuOpener { id: opener; menu: root.currentMenu }
     // Menu entries belong to their parent's opener. Keep every ancestor open
     // while drilling down, or switching openers can destroy the submenu handle.
@@ -26,14 +35,18 @@ ColumnLayout {
             }
         }
     }
-    Label { text: "System tray"; font.pixelSize: 22; font.weight: Font.DemiBold }
-    ActionButton {
-        visible: !!root.currentMenu
-        text: "‹  Back"
-        onClicked: { root.currentMenu = root.breadcrumbs.length ? root.breadcrumbs[root.breadcrumbs.length - 1] : null; root.breadcrumbs = root.breadcrumbs.slice(0, -1); }
+    PanelHeader {
+        title: root.currentMenu ? root.application : "System tray"
+        backLabel: root.currentMenu ? "Back to previous menu" : ""
+        onBackRequested: root.dismiss()
+    }
+    HintText {
+        visible: !!root.currentMenu && root.breadcrumbs.length > 0
+        text: root.breadcrumbs.slice(1).concat([root.currentMenu]).map(item => (item?.text || "").replace(/&/g, "")).join("  ›  ")
     }
     ListView {
         id: list; Layout.fillWidth: true; Layout.fillHeight: true
+        Layout.preferredHeight: count ? Math.min(394, count * 50 - spacing) : trayEmpty.implicitHeight + 24
         model: root.currentMenu ? [] : (root.service ? root.service.trayItems : [])
         visible: !root.currentMenu; spacing: 6; clip: true
         Controls.ScrollBar.vertical: ScrollHandle {}
@@ -43,20 +56,34 @@ ColumnLayout {
             Keys.onDownPressed: Focus.row(list, index + 1)
             Keys.onUpPressed: Focus.row(list, index - 1)
             width: list.width; height: 44
-            Image { source: modelData.icon; sourceSize.width: 22; sourceSize.height: 22; width: 22; height: 22; fillMode: Image.PreserveAspectFit }
+            Rectangle {
+                implicitWidth: 32; implicitHeight: 32; radius: 7; color: Theme.raised
+                Image {
+                    id: logo
+                    anchors.centerIn: parent
+                    source: modelData.icon; sourceSize.width: 22; sourceSize.height: 22; width: 22; height: 22; fillMode: Image.PreserveAspectFit
+                }
+                Label {
+                    anchors.centerIn: parent; visible: logo.status !== Image.Ready
+                    text: (modelData.title || modelData.id || "?").slice(0, 1).toUpperCase()
+                    color: Theme.muted; Accessible.ignored: true
+                }
+            }
             ActionButton {
                 objectName: "tray-activate-" + modelData.id
                 Layout.fillWidth: true; alignLeft: true
                 text: modelData.title || modelData.id
                 hint: modelData.tooltipTitle + (modelData.tooltipDescription ? "\n" + modelData.tooltipDescription : "")
                 onClicked: {
-                    if (modelData.onlyMenu && modelData.hasMenu) root.currentMenu = modelData.menu;
+                    if (modelData.onlyMenu && modelData.hasMenu) root.openMenu(modelData);
                     else { modelData.activate(); shell.close(); }
                 }
             }
-            ActionButton { objectName: "tray-menu-" + modelData.id; text: "⋯"; Accessible.name: "Menu for " + (modelData.title || modelData.id); visible: modelData.hasMenu; hint: "Application menu"; onClicked: root.currentMenu = modelData.menu }
+            ActionButton { objectName: "tray-menu-" + modelData.id; text: Icons.forward; Accessible.name: "Menu for " + (modelData.title || modelData.id); visible: modelData.hasMenu; hint: "Application menu"; onClicked: root.openMenu(modelData) }
         }
         EmptyState {
+            id: trayEmpty
+            icon: Icons.tray
             anchors.centerIn: parent; width: parent.width; visible: list.count === 0
             title: root.service ? "No tray applications" : "System tray unavailable"
             detail: root.service ? "Applications with tray controls will appear here." : "Native desktop services are disabled in this preview."
@@ -64,6 +91,7 @@ ColumnLayout {
     }
     ListView {
         id: entries; Layout.fillWidth: true; Layout.fillHeight: true
+        Layout.preferredHeight: count ? Math.min(394, Math.max(40, contentHeight)) : menuEmpty.implicitHeight + 24
         visible: !!root.currentMenu; model: opener.children; spacing: 4; clip: true
         Controls.ScrollBar.vertical: ScrollHandle {}
         delegate: Column {
@@ -76,7 +104,9 @@ ColumnLayout {
             ActionButton {
                 objectName: "tray-entry-" + index
                 width: parent.width; visible: !modelData.isSeparator; enabled: modelData.enabled; alignLeft: true
-                text: (modelData.checkState === Qt.Checked ? "✓  " : "") + modelData.text.replace(/&/g, "") + (modelData.hasChildren ? "  ›" : "")
+                selected: modelData.checkState === Qt.Checked
+                text: (selected ? "✓  " : "") + modelData.text.replace(/&/g, "") + (modelData.hasChildren ? "  " + Icons.forward : "")
+                disabledHint: "Unavailable in " + root.application
                 onClicked: {
                     if (modelData.hasChildren) { root.breadcrumbs = root.breadcrumbs.concat([root.currentMenu]); root.currentMenu = modelData; }
                     else { modelData.triggered(); shell.close(); }
@@ -84,6 +114,8 @@ ColumnLayout {
             }
         }
         EmptyState {
+            id: menuEmpty
+            icon: Icons.tray
             anchors.centerIn: parent; width: parent.width; visible: entries.count === 0
             title: "No menu entries"
             detail: "Go Back to choose another tray application."
