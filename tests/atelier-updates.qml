@@ -12,7 +12,14 @@ ShellRoot {
         property var updateService: service
         function close() { fake.panel = ""; }
     }
-    Atelier.UpdateService { id: service; opened: fake.panel === "updates" }
+    Atelier.UpdateService {
+        id: service
+        opened: fake.panel === "updates"
+        Component.onCompleted: {
+            transport.actionTimeout = 1000;
+            transport.shutdown.interval = 250;
+        }
+    }
     FloatingWindow {
         id: window
         implicitWidth: 740; implicitHeight: 740

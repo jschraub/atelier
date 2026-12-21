@@ -11,6 +11,7 @@ ShellRoot {
         property bool paused: false
         property int expirySeconds: 0
         property bool busy: false
+        property bool searching: false
         property string message: ""
         property var original: [
             { id: "first", kind: "text", label: "<b>First text</b>", text: "<b>First text</b>\nSecond line", size: 33, truncated: false },

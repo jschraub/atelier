@@ -24,6 +24,7 @@ RowLayout {
             onClicked: root.backRequested()
         },
         Label {
+            objectName: "panel-title"
             text: root.title
             font.pixelSize: Theme.titleSize
             font.weight: Font.DemiBold

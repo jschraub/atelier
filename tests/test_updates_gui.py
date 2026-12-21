@@ -20,6 +20,9 @@ class UpdatesGuiTest(unittest.TestCase):
             with self.subTest(scale=scale):
                 self.exercise(scale)
 
+    def test_atelier_only_incoming_change_offers_review(self):
+        self.exercise('1', 'atelier-only')
+
     def test_local_edits_block_update_and_check_actions(self):
         self.exercise('1', 'blocked')
 
@@ -28,6 +31,9 @@ class UpdatesGuiTest(unittest.TestCase):
 
     def test_worker_exit_does_not_replay_a_check_on_reconnect(self):
         self.exercise('1', 'stopped')
+
+    def test_unresponsive_check_requires_status_recovery_and_never_replays(self):
+        self.exercise('1', 'stalled')
 
     def test_whole_setup_action_reaudits_and_clears_actual_drift_without_replaying(self):
         self.exercise('1', 'apply-setup')
@@ -108,6 +114,13 @@ class UpdatesGuiTest(unittest.TestCase):
                 ipc('key', 'Return')
                 current = wait_for(lambda s: any('Checkout revision' in text for text in s['text']))
                 self.assertTrue(any('aaaaaaaaaaaa' in text for text in current['text']))
+                if mode == 'atelier-only':
+                    self.assertIn('Update available (cached)', current['text'])
+                    self.assertIn('Review update…', current['text'])
+                    self.assertEqual(current['text'].count('dddddddddddd'), 2)
+                    self.assertIn('eeeeeeeeeeee', current['text'])
+                    self.assertEqual([json.loads(line)['action'] for line in record.read_text().splitlines()], ['status'])
+                    return
                 self.assertTrue(any('bbbbbbbbbbbb' in text for text in current['text']))
                 self.assertEqual([json.loads(line)['action'] for line in record.read_text().splitlines()], ['status'])
                 if mode == 'blocked':
@@ -153,12 +166,19 @@ class UpdatesGuiTest(unittest.TestCase):
                 ipc('key', 'Shift+Tab')
                 self.assertEqual(state()['focused'], 'updates-apply')
                 ipc('key', 'Alt+C')
-                if mode in ('check-failed', 'stopped'):
-                    expected = 'Could not fetch' if mode == 'check-failed' else 'connection stopped'
+                if mode in ('check-failed', 'stopped', 'stalled'):
+                    expected = {'check-failed': 'Could not fetch', 'stopped': 'connection stopped',
+                                'stalled': 'timed out'}[mode]
                     failed = wait_for(lambda s: not s['busy'] and expected in s['message'])
                     self.assertIn(failed['message'], failed['text'])
                     self.assertFalse(failed['checked'])
                     self.assertFalse(failed['terminal'])
+                    if mode == 'stalled':
+                        self.assertFalse(failed['available'])
+                        self.assertIn('Setup audit unavailable', failed['text'])
+                        self.assertIn('unknown', failed['message'])
+                        ipc('key', 'Alt+U')
+                        ipc('key', 'Alt+C')
                     ipc('key', 'Alt+R')
                     wait_for(lambda s: s['available'] and not s['busy'])
                     actions = [json.loads(line)['action'] for line in record.read_text().splitlines()]

@@ -11,6 +11,47 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(os.environ.get("ATELIER_GUI_TESTS") == "1", "offscreen shell recovery")
 class ShellRecoveryTest(unittest.TestCase):
+    def test_stalled_read_and_hidden_apply_timeout_without_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "atelier"
+            shutil.copytree(ROOT / "shell/.config/quickshell/atelier", target)
+            shutil.copyfile(ROOT / "tests/worker-timeout.qml", target / "test.qml")
+            (target / "displays.py").write_text("""
+import json, signal, sys, time
+from pathlib import Path
+for line in sys.stdin:
+    r = json.loads(line)
+    number = r['requestId']
+    with Path(__file__).with_name('actions').open('a') as log:
+        print(number, r['action'], file=log)
+    def result(n):
+        data = dict(outputs=[], power=[], supported=True, marker=n,
+                    review={'id': 'fixture'} if n in (3, 4) else None)
+        print(json.dumps(dict(type='result', requestId=n, ok=True, data=data)), flush=True)
+    def late_reply(*args):
+        time.sleep(.12)
+        result(number)
+        sys.exit()
+    if number in (1, 4):
+        signal.signal(signal.SIGTERM, late_reply)
+        while True:
+            if number == 1:
+                result(0)
+            time.sleep(.05)
+    result(number)
+""")
+            run = subprocess.run(
+                [os.environ.get("ATELIER_QS_BINARY", "qs"), "-p", str(target / "test.qml"), "--no-color"],
+                env=dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_CONFIG_HOME=tmp),
+                capture_output=True, text=True, timeout=8)
+            log = run.stdout + run.stderr
+            self.assertEqual(run.returncode, 0, log)
+            self.assertIn("TIMEOUT_OK", log, log)
+            for problem in ("TIMEOUT_FAILED", "TypeError", "ReferenceError", "Binding loop"):
+                self.assertNotIn(problem, log, log)
+            self.assertEqual((target / "actions").read_text().splitlines(),
+                             ["1 status", "2 status", "3 review", "4 apply", "5 status"])
+
     def test_worker_filters_stale_results_and_only_polls_while_visible(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "atelier"

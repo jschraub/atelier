@@ -57,8 +57,9 @@ desktop-shell start
 Installation asks for package-manager authorization and stows the shared helpers
 and Quickshell configuration. It does not restart the live desktop or uninstall
 anything. Atelier is now the only desktop UI and starts at the next Hyprland login.
-It also installs Inter and a desktop-entry terminal helper;
-the stowed `~/.config/xdg-terminals.list` selects Ghostty for terminal apps.
+Terminal actions use `xdg-terminal-exec`. Select a terminal with its desktop ID
+in `~/.config/xdg-terminals.list`. Atelier leaves that preference untouched.
+An external update provider manages its own review terminal.
 Existing conflicting real files are backed up by the normal setup machinery.
 
 `desktop-shell start` (also `activate`) is idempotent: it preserves a healthy live
@@ -220,6 +221,13 @@ The inhibitor now lives at `~/.local/bin/dotfiles-keep-awake.sh`, provided by
 - `Commands.js` builds launcher controls from current device and service state.
   Each group derives its own labels, targets and availability. Building search
   results never activates a control.
+- `CommandControls.qml` tracks one immutable operation per activation. Its
+  launcher generation owns feedback, its request ID matches backend replies,
+  and Bluetooth completion observes the selected device's requested state.
+  Network controls and the Connectivity panel report busy state independently.
+- `AIPanel.qml` coordinates mode changes, focus and shortcuts. `AskSettingsPanel.qml`
+  edits preferences and `WorkCreationForm.qml` holds the new session form.
+  Both modes use `ModelPicker.qml` to match models by provider and model ID.
 - `PanelRegistry.js`: immutable panel IDs, accessible names, placement, widths
   and launcher search metadata. IPC accepts only registered IDs. `MenuWindow.qml`
   maps each ID to a QML component and reads the loaded panel's `panelHeight`.
@@ -228,6 +236,14 @@ The inhibitor now lives at `~/.local/bin/dotfiles-keep-awake.sh`, provided by
   Opening reads status. Closing stops polling and rejects new mutations while
   allowing an outstanding operation to finish. Reopening a busy service keeps
   that request in flight. No request queue survives a disconnect.
+- A helper timeout marks the previous results stale and stops polling. Refresh
+  or reopen the panel to read status again. If an action timed out, inspect the
+  result and any open review terminal before trying again. Stopping the helper
+  does not undo an action or close a separately launched terminal.
+- Battery and Displays allow 20 seconds for status reads. Battery actions get
+  60 seconds and display actions get 90 seconds for compositor readback.
+  Health and Updates allow 150 seconds for local audits. Update actions get
+  210 seconds to accommodate an online check followed by an audit.
 - Each service validates its own response data and controls which actions are
   allowed. Battery polls every 15 seconds, Displays every 3 seconds and Updates
   every 8 seconds during an update or terminal session. Health refreshes on
@@ -247,6 +263,9 @@ The inhibitor now lives at `~/.local/bin/dotfiles-keep-awake.sh`, provided by
   wpctl and the existing inhibitor. Hyprland socket events update focus/workspaces
   promptly; slower system status is refreshed separately on a two-second cadence
   and after control actions. Passwords pass over stdin, never argv or logs.
+- `command_center.py` validates launcher actions and resolves stateful controls
+  at activation. The adapter serializes audio writes from both the launcher
+  and panels and builds their `wpctl` arguments in `audio_command`.
 - `shortcut_context.py`, `shortcut_profiles.json`: read-only workspace shortcut
   snapshots, configuration-derived Ghostty/OpenCode references, bounded
   terminal-process discovery, and data-only user profiles. Raw window titles,

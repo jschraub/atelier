@@ -1,6 +1,7 @@
 """Fixture only: records requests; never starts Git, Ghostty or an updater."""
 import json
 import os
+import signal
 from pathlib import Path
 import sys
 import time
@@ -19,6 +20,9 @@ for line in sys.stdin:
         completed.add(mode)
     if action == 'check' and mode == 'stopped':
         sys.exit(1)
+    if action == 'check' and mode == 'stalled':
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.pause()
     if action == 'check' and mode == 'check-failed':
         print(json.dumps(dict(type='result', requestId=request['requestId'], ok=False,
                               message='Could not fetch origin/main. Nothing was installed or retried.')), flush=True)
@@ -70,6 +74,12 @@ for line in sys.stdin:
                                   'Installed: 1.0.0-1; available: 1.1.0-1'),
         repair_items=[] if repaired else ['ai', 'thunar', 'matrix'], retired_installed=[], manual=[]
     )
+    if mode == 'atelier-only':
+        status.update(last_verified_revision='a' * 40, verified_current_checkout=True,
+                      remote=dict(cached=True, revision='a' * 40, ahead=0, behind=0),
+                      atelier_revision='d' * 40, atelier_last_verified_revision='d' * 40,
+                      atelier_remote=dict(cached=True, revision='e' * 40, ahead=0, behind=1))
+        setup_audit['matrix_update'] = None
     if mode == 'large-audit':
         if action == 'status':
             time.sleep(0.2)  # Results arrive after the panel has already laid out.

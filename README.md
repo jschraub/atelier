@@ -7,6 +7,7 @@ Atelier is a cohesive [Quickshell](https://quickshell.outfoxxed.me/) desktop she
 Prerequisites (Arch/CachyOS):
 - `quickshell>=0.3.2`, `stow`, `python`, `python-gobject`, `jq`, `inter-font`, `ttf-cascadia-code-nerd`
 - Runtime tools used by panels: `networkmanager`, `bluez`, `bluez-utils`, `blueman`, `wireplumber`, `pavucontrol`, `brightnessctl`, `playerctl`, `polkit`, `wl-clipboard`, `libnotify`
+- `xdg-terminal-exec` and a terminal for network settings, battery review and OpenCode. Set your preferred terminal desktop ID in `~/.config/xdg-terminals.list`. Captive portal links use `xdg-open` from `xdg-utils`.
 - Optional: `nodejs` + `npm` + `opencode` (AI panel), `doubletake` + `gnome-network-displays` + GStreamer plugins (Screen sharing), `greetd` + `gcc` + `pam` (Atelier Access)
 
 Install into `$HOME` via GNU Stow (preserves live-reload symlinks):

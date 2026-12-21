@@ -33,6 +33,18 @@ Atelier reads optional runtime settings from `~/.config/atelier/config.json` (or
 - Requests: `{"action": "status"|"check"|"update"|"apply-setup"|"configure-setup"|"setup-<id>", "requestId": <int>}`
 - Replies: `{"type": "result", "requestId": <int>, "ok": true|false, "data": {...}, "message": "..."}`
 
+Flush one matching reply within 150 seconds for `status` or 210 seconds for
+other actions. Report a review terminal handoff promptly and track it through
+status reads. On timeout the bridge closes provider stdin, then terminates
+the provider if it does not exit. A new bridge starts with `status` only.
+
+Providers that manage a separate Atelier repository can include `atelier_revision`,
+`atelier_last_verified_revision` and `atelier_remote` (with `revision`, `ahead`
+and `behind`) in `data.status`. The panel shows these under Details and offers
+review when either repository has incoming changes. Set `verified_current_checkout`
+to true only when both checked-out revisions match the verified deployment.
+Providers without these fields keep the single-checkout view.
+
 ## Health Provider Protocol
 
 `providers.health` is invoked as `<provider> --json` (read-only) and returns exit code `0`, `1`, or `2` with JSON:

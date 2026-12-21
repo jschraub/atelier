@@ -3,6 +3,8 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 import "." as Atelier
+import "LayoutChecks.js" as Layout
+import "Focus.js" as Focus
 
 ShellRoot {
     QtObject {
@@ -15,6 +17,10 @@ ShellRoot {
         id: service
         property string mode: "ask"
         property string draft: ""
+        readonly property bool newAskDraft: !!draft && !chat.id
+        readonly property var askModel: selectedModel
+        function chooseModel(model) { selectedModel = model; }
+        function editAsk(text) { draft = text; }
         property var workDraft: ({ text: "", sessionId: "" })
         property string filter: ""
         property var selectedModel: null
@@ -83,13 +89,63 @@ ShellRoot {
         color: Atelier.Theme.panel
         Atelier.AIPanel {
             id: panel
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 20 }
+            anchors { left: parent.left; top: parent.top; margins: 20 }
+            height: matrix.enabledTest ? implicitHeight : 720
             width: 780
             shell: fake
             Component.onCompleted: focusInitial()
         }
         TestCase { id: keyboard; when: false }
         Shortcut { sequence: "Escape"; onActivated: if (!panel.dismiss()) fake.close(); autoRepeat: false }
+    }
+    Timer {
+        id: matrix
+        readonly property bool enabledTest: Quickshell.env("ATELIER_LAYOUT_TEST") === "1"
+        readonly property var widths: [408, 568, 780, 408]
+        readonly property var scenarios: ["thinking", "interrupting", "work", "history", "review", "settings", "recovery"]
+        property int step: -1
+        interval: 80; running: enabledTest; repeat: true
+        onTriggered: {
+            if (step >= 0) {
+                const errors = Layout.overflow(panel);
+                if (errors.length) console.error("OVERFLOW", scenarios[step % scenarios.length], panel.width, JSON.stringify(errors));
+                if (service.askBusy) {
+                    const interrupt = find(panel, "ai-interrupt");
+                    const open = find(panel, "ai-open-chat");
+                    const stacked = open.mapToItem(panel, 0, 0).y >= interrupt.mapToItem(panel, 0, interrupt.height).y;
+                    if (!interrupt.visible || !open.visible || stacked !== (panel.width === 408))
+                        console.error("Unexpected Ask action layout", panel.width, open.parent.width, open.parent.columns,
+                                      interrupt.parent.implicitWidth, open.implicitWidth, open.y, interrupt.parent.y, interrupt.height);
+                    if (!service.cancelRequest) {
+                        interrupt.forceActiveFocus(Qt.TabFocusReason);
+                        Focus.cycle(panel, interrupt, true);
+                        if (!open.activeFocus) console.error("Tab missed open chat");
+                        Focus.cycle(panel, open, false);
+                        if (!interrupt.activeFocus) console.error("Backtab missed interrupt");
+                    }
+                }
+            }
+            if (++step === scenarios.length * widths.length) {
+                console.log("DESKTOP_LAYOUT_OK");
+                Qt.quit();
+                return;
+            }
+            const scene = scenarios[step % scenarios.length];
+            const longId = "fixture".repeat(16);
+            panel.width = widths[Math.floor(step / scenarios.length)];
+            service.mode = ["thinking", "interrupting", "recovery"].includes(scene) ? "ask" : scene === "review" ? "history" : scene;
+            service.chat = { id: "fixture", messages: [{ role: "user", text: longId }] };
+            service.targetLabel = "OpenCode / " + longId;
+            service.askBusy = ["thinking", "interrupting"].includes(scene);
+            service.cancelRequest = scene === "interrupting" ? 1 : 0;
+            service.workBusy = scene === "work";
+            service.retentionDays = 30;
+            service.history = { items: [{ id: "fixture", title: longId, managed: true }], more: true, filter: "active" };
+            service.historyPlan = scene === "review" ? { items: service.history.items, token: "fixture" } : null;
+            service.connected = service.started = scene !== "recovery";
+            service.stale = !service.connected;
+            service.connectionIssue = service.connected ? null : { recovery: "connect", message: "Reconnect to " + longId };
+        }
     }
     IpcHandler {
         target: "test"
@@ -103,6 +159,11 @@ ShellRoot {
         function resize(contentWidth: int): void { panel.width = contentWidth; }
         function busy(): void { service.askBusy = true; service.workBusy = true; }
         function newWork(): void { panel.creating = true; }
+        function workDirectory(): void { find(panel, "ai-work-directory").text = "/home/test/project"; }
+        function catalog(restore: bool): void {
+            const other = { id: "fixture", providerID: "other", label: "Other / Fixture" };
+            service.models = restore ? [other, service.selectedModel] : [other];
+        }
         function workResult(action: string, ok: bool): void { service.workFinished(action, ok); }
         function settings(): void { service.mode = "settings"; }
         function focusControl(name: string): void {
@@ -121,6 +182,8 @@ ShellRoot {
                 panelHeight: panel.panelHeight, pinned: !!panel.pinned,
                 canSendWork: panel.canSendWork, workDraft: service.workDraft,
                 selected: service.selectedSession ? service.selectedSession.id : "", creating: panel.creating,
+                createEnabled: find(panel, "ai-work-create").enabled,
+                workModelIndex: find(panel, "ai-work-model").currentIndex,
                 panel: fake.panel, focused: window.contentItem.Window.activeFocusItem
                     ? window.contentItem.Window.activeFocusItem.objectName : "",
                 allowWeb: service.allowWeb, settingsAllowWeb: service.settingsAllowWeb,

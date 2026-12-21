@@ -26,6 +26,9 @@ RequestWorker 1.0 RequestWorker.qml
 AIService 1.0 AIService.qml
 AIPanel 1.0 AIPanel.qml
 AskHistoryPanel 1.0 AskHistoryPanel.qml
+AskSettingsPanel 1.0 AskSettingsPanel.qml
+ModelPicker 1.0 ModelPicker.qml
+WorkCreationForm 1.0 WorkCreationForm.qml
 SessionRow 1.0 SessionRow.qml
 UpdateService 1.0 UpdateService.qml
 UpdatePanel 1.0 UpdatePanel.qml

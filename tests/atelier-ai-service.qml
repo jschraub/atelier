@@ -42,12 +42,15 @@ ShellRoot {
             if (item) { item.forceActiveFocus(Qt.TabFocusReason); Focus.reveal(item); }
         }
         function ask(): void { service.submitAsk(); }
+        function launchAlternate(): void { service.prepare("ask", "Separate question", "", true, service.models[1]); }
+        function loadOther(): void { service.send("load", { id: "sesOther" }); }
+        function edit(question: string): void { service.editAsk(question); }
         function oversized(): bool {
             const text = "x".repeat(150000);
-            service.draft = text;
+            service.editAsk(text);
             service.submitAsk();
             const retained = !service.askBusy && service.draft === text && service.message.includes("too large");
-            service.draft = "";
+            service.editAsk("");
             return retained;
         }
         function newQuestion(): void { service.newQuestion(); }

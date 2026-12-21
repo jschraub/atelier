@@ -27,6 +27,7 @@ QtObject {
     readonly property RequestWorker transport: RequestWorker {
         id: worker
         helper: "health.py"
+        statusTimeout: 150000 // The setup provider alone has a 120 s budget.
         onRequesting: root.message = ""
         onReceived: data => {
             const status = root.checkedStatus(data);

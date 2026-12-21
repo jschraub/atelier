@@ -125,6 +125,9 @@ class BrowserTest(unittest.TestCase):
 
 
 class ProtocolTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(sys.modules, {'command_center': commands}))
+
     @classmethod
     def setUpClass(cls):
         spec = importlib.util.spec_from_file_location('center_backend', CONFIG / 'backend.py')
@@ -132,8 +135,7 @@ class ProtocolTest(unittest.TestCase):
         spec.loader.exec_module(cls.backend)
 
     def test_calculator_result_is_tagged_and_errors_are_inline(self):
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch.object(self.backend, 'emit') as emit:
+        with patch.object(self.backend, 'emit') as emit:
             self.backend.action({'action': 'calculate', 'expression': '2+2', 'requestId': 19})
             emit.assert_called_once_with('calculation', {'value': '4', 'error': '', 'requestId': 19})
             emit.reset_mock()
@@ -145,8 +147,7 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(payload['value'], '')
 
     def test_copy_recalculates_and_does_not_accept_arbitrary_result_payload(self):
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch.object(self.backend.subprocess, 'run') as run:
+        with patch.object(self.backend.subprocess, 'run') as run:
             self.backend.action({'action': 'copy-calculation', 'expression': '3*7', 'value': 'untrusted'})
             self.assertEqual(run.call_args.args[0], ['wl-copy'])
             self.assertEqual(run.call_args.kwargs['input'], '21')
@@ -163,8 +164,7 @@ class ProtocolTest(unittest.TestCase):
                     self.assertEqual(result['ok'], failure is None)
 
     def test_calculations_do_not_trigger_system_polling_or_retain_queries(self):
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch.object(self.backend, 'emit'), \
+        with patch.object(self.backend, 'emit'), \
                 patch.object(self.backend, 'REFRESH') as refresh, \
                 patch.object(self.backend, 'REFRESH_SYSTEM') as system:
             request = {'action': 'calculate', 'expression': '3+4', 'requestId': 1}
@@ -194,14 +194,26 @@ class ProtocolTest(unittest.TestCase):
                 commands.control_request(invalid)
 
     def test_direct_audio_controls_reuse_panel_adapter_with_explicit_mute_states(self):
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch.object(self.backend, 'command') as command:
+        with patch.object(self.backend, 'command') as command:
             self.backend.action({'action': 'command-control', 'id': 'volume-set', 'value': 40})
             command.assert_called_with(['wpctl', 'set-volume', '-l', '1', '@DEFAULT_AUDIO_SINK@', '0.400'])
             self.backend.action({'action': 'command-control', 'id': 'mic-unmute'})
             command.assert_called_with(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', '0'])
             self.backend.action({'action': 'command-control', 'id': 'mute'})
             command.assert_called_with(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1'])
+
+    def test_wifi_toggle_uses_current_radio_state_and_rejects_unknown_readback(self):
+        for state, expected in (('enabled', 'off'), ('disabled', 'on'), ('unknown', None)):
+            with self.subTest(state=state), patch.object(self.backend, 'command', return_value=state) as run:
+                request = {'action': 'command-control', 'id': 'wifi-toggle', 'value': True}
+                if expected:
+                    self.backend.action(request)
+                    self.assertEqual(run.call_count, 2)
+                    run.assert_called_with(['nmcli', 'radio', 'wifi', expected])
+                else:
+                    with self.assertRaisesRegex(ValueError, 'unavailable'):
+                        self.backend.action(request)
+                    run.assert_called_once_with(['nmcli', 'radio', 'wifi'])
 
     def test_direct_power_has_one_exact_request_no_fallback_or_detached_failure(self):
         with patch.object(self.backend, 'command') as command, \
@@ -247,8 +259,7 @@ class ProtocolTest(unittest.TestCase):
             {'uuid': 'vpn', 'name': 'VPN', 'type': 'vpn'},
             {'uuid': 'wired', 'name': 'Wired', 'type': '802-3-ethernet'},
         ]
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch.object(commands, 'default_search', return_value={
+        with patch.object(commands, 'default_search', return_value={
                     'available': True, 'name': 'Browser', 'reason': ''}), \
                 patch.object(self.backend, 'app_entries', return_value=[]), \
                 patch.object(self.backend, 'connections', side_effect=lambda active=False: saved[:1] if active else saved), \
@@ -273,8 +284,7 @@ class ProtocolTest(unittest.TestCase):
             {'action': 'volume-step', 'delta': 5, 'sequence': 2},
             {'action': 'command-control', 'id': 'mic-mute', 'sequence': 3},
         ]
-        with patch.dict(sys.modules, {'command_center': commands}), \
-                patch('sys.argv', ['backend.py']), \
+        with patch('sys.argv', ['backend.py']), \
                 patch('sys.stdin', io.StringIO('\n'.join(json.dumps(r) for r in requests) + '\n')), \
                 patch.object(self.backend, 'handle', side_effect=apply), \
                 patch.object(self.backend, 'status', return_value={}), \

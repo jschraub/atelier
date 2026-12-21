@@ -26,6 +26,7 @@ PROBE = "http://nmcheck.gnome.org/check_network_status.txt"
 OUTPUT_LOCK = threading.Lock()
 NETWORK_LOCK = threading.Lock()
 POWER_LOCK = threading.Lock()
+AUDIO_ACTIONS = ("volume", "volume-step", "mute", "mic-mute", "mic-volume")
 REFRESH = threading.Event()
 REFRESH_SYSTEM = threading.Event()
 REFRESH_AWAKE = threading.Event()
@@ -283,7 +284,7 @@ def keybindings():
 def portal():
     if any(c["type"] in ("vpn", "wireguard") for c in connections(True)):
         emit("notice", "VPN is active; the network sign-in page may not load. Manage it in the VPN app.")
-    detached(["zen-browser", "--new-window", PROBE])
+    detached(["xdg-open", PROBE])
 
 
 def detached(args):
@@ -378,48 +379,47 @@ def advanced_reboot(choice):
         POWER_LOCK.release()
 
 
+def launcher_context():
+    from command_center import connection_context, default_search
+    emit("apps", app_entries())
+    browser = default_search()
+    emit("search-provider", {key: browser[key] for key in ("available", "name", "reason")})
+    try:
+        active = connections(True)
+        context = connection_context(connections(), active, bool(shutil.which("protonvpn-app")))
+    except (OSError, subprocess.SubprocessError):
+        context = {"connections": [], "proton": False}
+    emit("control-context", context)
+
+
+def audio_command(request):
+    name = request["action"]
+    target = "@DEFAULT_AUDIO_SOURCE@" if name.startswith("mic-") else "@DEFAULT_AUDIO_SINK@"
+    if name in ("mute", "mic-mute"):
+        mode = request.get("mode", "toggle")
+        if mode not in ("on", "off", "toggle"):
+            raise ValueError("Choose mute, unmute or toggle.")
+        return ["wpctl", "set-mute", target, {"on": "1", "off": "0", "toggle": "toggle"}[mode]]
+    if name == "volume-step":
+        delta = request.get("delta")
+        if type(delta) is not int or not delta or abs(delta) > 100 or delta % 5:
+            raise ValueError("Volume steps must be multiples of 5 between -100 and 100")
+        value = f"{abs(delta)}%{'+' if delta > 0 else '-'}"
+    elif name in ("volume", "mic-volume"):
+        percent = max(0, min(100, float(request["percent"])))
+        value = f"{percent / 100:.3f}"
+    else:
+        raise ValueError("Unknown audio action")
+    return ["wpctl", "set-volume", "-l", "1", target, value]
+
+
 def action(request):
     name = request.get("action")
     if name == "apps":
-        emit("apps", app_entries())
-        from command_center import default_search
-        browser = default_search()
-        emit("search-provider", {key: browser[key] for key in ("available", "name", "reason")})
-        try:
-            active = {c["uuid"] for c in connections(True)}
-            proton = bool(shutil.which("protonvpn-app"))
-            saved = [{**c, "active": c["uuid"] in active} for c in connections()
-                     if c["type"] in ("802-11-wireless", "wifi")
-                     or (not proton and c["type"] in ("vpn", "wireguard"))]
-            emit("control-context", {"connections": saved, "proton": proton})
-        except (OSError, subprocess.SubprocessError):
-            emit("control-context", {"connections": [], "proton": False})
+        launcher_context()
     elif name == "command-control":
-        identifier = request.get("id")
-        if identifier == "wifi-toggle":
-            state = command(["nmcli", "radio", "wifi"])
-            if state not in ("enabled", "disabled"):
-                raise ValueError("Wi-Fi state is unavailable. Open Connectivity for details.")
-            action({"action": "wifi", "enabled": state == "disabled"})
-        elif identifier in ("reboot", "shutdown", "suspend"):
-            operation = {"reboot": "reboot", "shutdown": "poweroff", "suspend": "suspend"}[identifier]
-            try:
-                command(["systemctl", operation], timeout=30, stdin=subprocess.DEVNULL)
-            except (OSError, subprocess.SubprocessError):
-                raise ValueError("Power request failed, was cancelled, or its result is unknown. "
-                                 "No fallback or retry was attempted.") from None
-        elif identifier in ("connection-up", "connection-down"):
-            uuid = request.get("uuid")
-            if not isinstance(uuid, str) or not any(
-                    c["uuid"] == uuid and c["type"] in ("802-11-wireless", "wifi", "vpn", "wireguard")
-                    for c in connections()):
-                raise ValueError("Saved connection is no longer available. Open Connectivity.")
-            command(["nmcli", "--wait", "20", "connection",
-                     "up" if identifier == "connection-up" else "down", "uuid", uuid],
-                    timeout=25, stdin=subprocess.DEVNULL)
-        else:
-            from command_center import control_request
-            action(control_request(identifier, request.get("value")))
+        from command_center import run_control
+        run_control(request, command=command, connections=connections, dispatch=action)
     elif name == "calculate":
         from command_center import calculate
         try:
@@ -457,28 +457,8 @@ def action(request):
         if not 1 <= number <= 999:
             raise ValueError("Invalid workspace")
         command(["hyprctl", "dispatch", f"hl.dsp.focus({{ workspace = {number} }})"])
-    elif name == "volume":
-        percent = max(0, min(100, float(request["percent"])))
-        command(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", f"{percent / 100:.3f}"])
-    elif name == "volume-step":
-        delta = request.get("delta")
-        if type(delta) is not int or not delta or abs(delta) > 100 or delta % 5:
-            raise ValueError("Volume steps must be multiples of 5 between -100 and 100")
-        command(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@",
-                 f"{abs(delta)}%{'+' if delta > 0 else '-'}"])
-    elif name == "mute":
-        mode = request.get("mode", "toggle")
-        if mode not in ("on", "off", "toggle"):
-            raise ValueError("Choose mute, unmute or toggle.")
-        command(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", {"on": "1", "off": "0", "toggle": "toggle"}[mode]])
-    elif name == "mic-mute":
-        mode = request.get("mode", "toggle")
-        if mode not in ("on", "off", "toggle"):
-            raise ValueError("Choose mute, unmute or toggle.")
-        command(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", {"on": "1", "off": "0", "toggle": "toggle"}[mode]])
-    elif name == "mic-volume":
-        percent = max(0, min(100, float(request["percent"])))
-        command(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SOURCE@", f"{percent / 100:.3f}"])
+    elif name in AUDIO_ACTIONS:
+        command(audio_command(request))
     elif name == "awake":
         command([keep_awake_helper(), "toggle"], timeout=10)
     elif name == "connect":
@@ -503,7 +483,7 @@ def action(request):
         portal()
     elif name == "open":
         targets = {"audio": ["pavucontrol"], "bluetooth": ["blueman-manager"],
-                   "network": ["ghostty", "--title=nmtui-float", "-e", "nmtui"],
+                   "network": ["xdg-terminal-exec", "--title=nmtui-float", "--", "nmtui"],
                    "cast": ["gnome-network-displays"]}
         detached(targets[request["target"]])
     elif name == "power":
@@ -592,7 +572,7 @@ def main():
                             continue
                         # Preserve audio input order, including relative steps,
                         # absolute slider writes and mute; never race wpctl reads.
-                        audio = request.get("action") in ("volume", "volume-step", "mute", "mic-mute", "mic-volume")
+                        audio = request.get("action") in AUDIO_ACTIONS
                         if request.get("action") == "command-control":
                             from command_center import AUDIO_CONTROLS
                             audio = request.get("id") in AUDIO_CONTROLS

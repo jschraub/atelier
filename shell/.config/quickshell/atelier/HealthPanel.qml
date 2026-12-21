@@ -47,21 +47,26 @@ AdaptivePanel {
                 required property var modelData
                 required property int index
                 objectName: "health-count-" + modelData.code
-                Layout.fillWidth: true
+                Layout.fillWidth: true; Layout.fillHeight: true
                 selected: filter.currentIndex === index + 2
                 Accessible.selected: selected
                 readonly property int total: root.counts[modelData.code] || 0
                 text: modelData.title + ": " + total
                 hint: "Filter checks: " + modelData.title
                 onClicked: filter.currentIndex = selected ? 0 : index + 2
-                contentItem: RowLayout {
-                    spacing: 10
+                contentItem: GridLayout {
+                    columns: metric.width < 200 ? 1 : 2
+                    columnSpacing: 10; rowSpacing: 2
                     Label {
                         text: metric.total
                         font.pixelSize: Theme.metricSize
                         color: service.stale || !metric.total ? Theme.muted : metric.modelData.tint
                     }
-                    Label { text: metric.modelData.title; Layout.fillWidth: true; color: metric.selected ? Theme.accent : Theme.text }
+                    Label {
+                        text: metric.modelData.title; Layout.fillWidth: true
+                        color: metric.selected ? Theme.accent : Theme.text
+                        wrapMode: Text.Wrap; elide: Text.ElideNone
+                    }
                 }
             }
         }
@@ -69,7 +74,7 @@ AdaptivePanel {
     Label {
         text: status.checked_at ? "Checked " + Qt.formatDateTime(new Date(status.checked_at), "d MMM yyyy, HH:mm") + (status.machine ? " · " + status.machine : "")
             : service.busy ? "Checking the setup and session. This can take up to two minutes." : "Select Refresh to inspect."
-        color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
     }
     SelectField {
         id: filter; objectName: "health-filter"; Layout.fillWidth: true
@@ -120,7 +125,7 @@ AdaptivePanel {
         visible: !!service.message; text: service.message
         color: service.available ? Theme.muted : Theme.dangerText
         Accessible.role: Accessible.AlertMessage
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
     }
     RowLayout {
         Layout.fillWidth: true

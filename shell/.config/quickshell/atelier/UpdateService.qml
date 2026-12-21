@@ -26,6 +26,9 @@ QtObject {
     readonly property RequestWorker transport: RequestWorker {
         id: worker
         helper: "update_bridge.py"
+        timeoutHint: "Check any open update or setup terminal."
+        statusTimeout: 150000
+        actionTimeout: 210000 // Online check plus local setup audit.
         pollInterval: root.terminalOpen || root.status.update_active ? 8000 : 0
         onRequesting: root.message = ""
         onReceived: data => {

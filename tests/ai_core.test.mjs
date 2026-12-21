@@ -398,6 +398,8 @@ test("Ask and followups persist in one web-capable OpenCode session, not a dupli
     const f = await fixture(t);
     await f.controller.refresh();
     await f.controller.ask({ prompt: "First question", model });
+    await assert.rejects(f.controller.ask({ prompt: "Wrong destination", model, sessionId: "sesOther" }),
+        /original conversation/);
     await f.controller.ask({ prompt: "Follow up", model });
     const calls = f.calls.filter(([name]) => name === "prompt");
     assert.equal(calls.length, 2);
@@ -511,7 +513,7 @@ test("work creation and steering stay in OpenCode and do not elevate permissions
     await f.controller.work({ action: "interrupt", id: "sesTest" });
     assert.deepEqual(f.calls.find(([name]) => name === "interrupt")[1], { sessionID: "sesTest", resume: false });
     await f.controller.work({ action: "open", id: "sesTest" });
-    assert.deepEqual(f.spawns.at(-1), ["ghostty", "-e", "opencode", "--session", "sesTest", f.dir]);
+    assert.deepEqual(f.spawns.at(-1), ["xdg-terminal-exec", "--", "opencode", "--session", "sesTest", f.dir]);
     assert.ok(!f.spawns.flat().includes("--auto"));
 });
 test("preferences and neutral profile are private; chat history stays in OpenCode and is reloadable", async t => {

@@ -6,7 +6,9 @@ primary selection (select text / middle-click paste) is deliberately untouched.
 
 ## Controls
 
-- Type to search text or PNG image labels/dimensions.
+- Type to search text or PNG image labels/dimensions. Editing the search clears
+  the previous selection immediately. Copy and item removal resume when the
+  current results arrive. A late copy completion cannot close a reopened picker.
 - **Up/Down** select an item; **Enter** copies its original bytes and closes.
 - Click an item to copy it; nothing automatically types or pastes into an app.
 - **Preview** collapses or restores the selected item's larger preview. List

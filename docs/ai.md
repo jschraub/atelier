@@ -31,10 +31,14 @@ panel, discovering models and filtering sessions never submit prompts.
 - `!` opens Ask.
 - `! explain fractional scaling`, then Enter, starts a **new** conversation.
 - Follow-ups in the panel continue that conversation.
+- A rejected launcher question keeps its new-conversation destination and model
+  when you edit and retry it. A follow-up stays tied to its original conversation.
+  If you open another conversation, return to the original or choose **New
+  conversation** before sending the draft. Neither action submits it.
 - **New conversation** leaves the old conversation in OpenCode and keeps an
   unsent draft.
 - **Recent Ask conversations** resumes a previous Ask session.
-- **Open in OpenCode** opens the same session in Ghostty, not a copied transcript.
+- **Open in OpenCode** opens the same session in your preferred terminal via `xdg-terminal-exec`.
 
 Choose an available model, or use **OpenCode default**. Local models exposed by
 OpenCode, including Ollama models, appear alongside authenticated cloud models.
@@ -180,7 +184,7 @@ out of the Work list.
   catalog refresh hides it, Atelier keeps the text and disables Send. Restore
   the original session or click another session (Enter on a focused row) to
   move the draft. Selecting a destination never sends instructions.
-- **Open in OpenCode** opens it in Ghostty.
+- **Open in OpenCode** opens it in your preferred terminal.
 - **Interrupt** interrupts the selected agent. It does not undo edits or promise
   to terminate every background job.
 
@@ -197,7 +201,7 @@ running locations, with incomplete status labelled.
 
 ## Providers and defaults
 
-**Settings → Connect providers** opens `opencode auth login` in Ghostty.
+**Settings → Connect providers** opens `opencode auth login` in your preferred terminal.
 **Provider configuration** opens your existing global OpenCode JSON/JSONC file
 in its default editor. **Provider guide** opens the official instructions,
 including local-runtime endpoints. No configuration is silently rewritten.

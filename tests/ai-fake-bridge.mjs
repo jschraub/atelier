@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 const emit = (type, data) => process.stdout.write(JSON.stringify({ type, data }) + "\n");
 const model = { id: "fixture", providerID: "fixture", name: "Fixture", label: "Fixture" };
+const alternate = { ...model, id: "alternate", label: "Alternate" };
 let questions = 0;
 const mode = process.env.ATELIER_FAKE_AI_MODE;
 let retentionDays = mode?.startsWith("history") ? 30 : 0;
@@ -23,7 +24,8 @@ function catalog(online, refreshed = false) {
         { id: "sesWork", title: "Fixture", directory: "/fixture", status: "Idle" },
         { id: "sesOther", title: "Other", directory: "/other", status: "Idle" }
     ] : [];
-    emit("catalog", { connected: online, models: online && mode !== "no-models" ? [model] : [],
+    emit("catalog", { connected: online, models: online && mode !== "no-models"
+        ? mode === "reject-second" ? [model, alternate] : [model] : [],
         defaultModel: online && mode !== "no-models" ? model : null,
         checkedAt: online ? "2026-11-29T12:00:00Z" : "", stale: false,
         message: online ? "" : "OpenCode unavailable. No question was submitted.",
@@ -92,7 +94,7 @@ for await (const line of createInterface({ input: process.stdin })) {
             emit("chat", { id: "sesRecovered", model, messages: [{ role: "user", text: request.prompt }] });
             process.exit(1);
         }
-        if (process.env.ATELIER_FAKE_AI_MODE === "reject") {
+        if (mode === "reject" || (mode === "reject-second" && questions === 2)) {
             emit("result", { action: request.action, requestId: request.requestId, ok: false,
                 message: "OpenCode rejected the Ask request (InvalidRequestError). Nothing was resubmitted." });
             continue;

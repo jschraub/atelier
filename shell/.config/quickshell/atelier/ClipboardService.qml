@@ -7,7 +7,11 @@ QtObject {
     property bool opened: false
     property bool ready: false
     property bool paused: false
-    property bool busy: false
+    property int generation: 0
+    property int sequence: 0
+    property int pendingCopy: 0
+    readonly property bool busy: pendingCopy !== 0
+    property bool searching: false
     property int count: 0
     property int expirySeconds: 0
     property var items: []
@@ -16,28 +20,61 @@ QtObject {
     property bool started: false
     signal copied()
     function send(action, extra) {
-        if (started) worker.write(JSON.stringify(Object.assign({ action: action }, extra || {})) + "\n");
+        if (started) worker.write(JSON.stringify(Object.assign({}, extra, { action, generation })) + "\n");
     }
-    function search(value) { query = value; if (opened) send("list", { query: query }); }
-    function copy(id) { if (started && !busy && id) { busy = true; send("copy", { id: id }); } }
-    function remove(id) { if (started && !busy && id) send("delete", { id: id }); }
+    function invalidate() {
+        generation++;
+        items = [];
+        pendingCopy = 0;
+        searching = opened && started;
+        debounce.stop();
+    }
+    function search(value) {
+        if (!opened || value === query) return;
+        invalidate();
+        query = value;
+        if (started) debounce.restart();
+    }
+    function canUse(id) {
+        return started && opened && !searching && !busy && !!id && items.some(item => item.id === id);
+    }
+    function copy(id) {
+        if (!canUse(id)) return;
+        pendingCopy = ++sequence;
+        send("copy", { id, requestId: pendingCopy });
+    }
+    function remove(id) { if (canUse(id)) send("delete", { id }); }
     function clear() { if (started && !busy) send("clear"); }
     function togglePaused() { if (started) send("pause", { paused: !paused }); }
     function setExpiry(seconds) { if (started && !busy) send("expiry", { seconds: seconds }); }
     function receive(line) {
         try {
             const event = JSON.parse(line), data = event.data;
+            if (data.generation !== generation) return;
+            if (event.type === "copied" || data.requestId !== undefined) {
+                if (!pendingCopy || data.requestId !== pendingCopy) return;
+                pendingCopy = 0;
+            }
             ready = !!data.ready; paused = !!data.paused; count = data.count || 0;
             expirySeconds = data.expirySeconds || 0;
             items = opened ? data.items || [] : [];
+            searching = false;
             message = data.message || "";
-            if (event.type === "copied") { busy = false; copied(); }
-            if (message) busy = false;
-        } catch (error) { message = "Clipboard connection returned invalid data."; }
+            if (event.type === "copied") copied();
+        } catch (error) {
+            invalidate();
+            searching = false;
+            message = "Clipboard connection returned invalid data. Reopen history to refresh.";
+        }
     }
     onOpenedChanged: {
-        query = ""; items = [];
+        invalidate();
+        query = "";
         send(opened ? "list" : "hide", opened ? { query: "" } : {});
+    }
+    readonly property Timer debounce: Timer {
+        interval: 80
+        onTriggered: if (root.opened) root.send("list", { query: root.query })
     }
     property Process worker: Process {
         command: ["python3", "-B", Qt.resolvedUrl("clipboard.py").toString().replace("file://", ""), "serve"]
@@ -48,11 +85,13 @@ QtObject {
         stderr: SplitParser { onRead: root.message = "Clipboard service encountered an error." }
         onStarted: {
             root.started = true;
+            root.invalidate();
             root.send(root.opened ? "list" : "hide", root.opened ? { query: root.query } : {});
         }
         onExited: {
-            root.started = false; root.ready = false; root.busy = false;
-            root.items = []; root.count = 0;
+            root.started = false; root.ready = false;
+            root.invalidate();
+            root.count = 0;
             root.message = "Clipboard service stopped. History was discarded; reconnecting…";
             restart.restart();
         }

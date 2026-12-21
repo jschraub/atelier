@@ -16,6 +16,41 @@ QS = os.environ.get('ATELIER_QS_BINARY', shutil.which('qs') or 'qs')
 
 @unittest.skipUnless(os.environ.get('ATELIER_GUI_TESTS') == '1', 'opt-in: fake clipboard picker UI')
 class ClipboardUiTest(unittest.TestCase):
+    def test_delayed_search_and_copy_replies_cannot_retarget_actions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / 'atelier'
+            shutil.copytree(ROOT / 'shell/.config/quickshell/atelier', config)
+            shutil.copyfile(ROOT / 'tests/clipboard-ownership.qml', config / 'test.qml')
+            (config / 'clipboard.py').write_text("""
+import json, sys
+from pathlib import Path
+for line in sys.stdin:
+    r = json.loads(line)
+    action = r['action']
+    with Path(__file__).with_name('actions').open('a') as log:
+        print(action, r.get('id', r.get('query', '')), file=log)
+    if action == 'copy' and r['id'] == 'old':
+        print(json.dumps(dict(type='copied', data=dict(generation=r['generation'],
+                                                      requestId=r['requestId']))), flush=True)
+    if action != 'list' or r['query'] == 'missing':
+        continue
+    item = dict(id=r['query'] or 'old', kind='text', text='fixture', label='fixture', size=7)
+    print(json.dumps(dict(type='state', data=dict(generation=r['generation'], ready=True,
+                                                items=[item], count=1))), flush=True)
+""")
+            run = subprocess.run([QS, '-p', str(config / 'test.qml'), '--no-color'],
+                                 env=dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_CONFIG_HOME=directory),
+                                 capture_output=True, text=True, timeout=8)
+            log = run.stdout + run.stderr
+            self.assertEqual(run.returncode, 0, log)
+            self.assertIn('OWNERSHIP_OK', log, log)
+            for error in ('OWNERSHIP_FAILED', 'TypeError', 'ReferenceError', 'Unable to assign', 'Binding loop'):
+                self.assertNotIn(error, log, log)
+            actions = (config / 'actions').read_text().splitlines()
+            self.assertIn('list missing', actions)
+            self.assertEqual([a for a in actions if a.startswith(('copy', 'delete'))],
+                             ['copy current', 'copy old'])
+
     def test_search_keyboard_copy_delete_pause_clear_and_dismissal(self):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile(mode='w+') as log:
             config = Path(directory) / 'atelier'

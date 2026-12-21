@@ -10,11 +10,10 @@ AdaptivePanel {
     readonly property var items: service ? service.items : []
     property string selectedId: ""
     readonly property var selected: items.find(item => item.id === selectedId) || items[0] || null
-    property bool previewOpen: true
-    readonly property bool showPreview: previewOpen && !!selected
+    readonly property bool showPreview: previewToggle.expanded && !!selected
     spacing: 12
     function focusInitial() { search.forceActiveFocus(Qt.TabFocusReason); }
-    function choose() { if (service && selected && !applySearch.running && !service.busy) service.copy(selected.id); }
+    function choose() { if (service && selected && !service.searching && !service.busy) service.copy(selected.id); }
     function select(index) { if (items.length) selectedId = items[Math.max(0, Math.min(items.length - 1, index))].id; }
     function move(delta) { select(list.currentIndex + delta); }
     function focusRow(index) { select(index); Qt.callLater(() => Focus.first(list.currentItem)); }
@@ -24,7 +23,7 @@ AdaptivePanel {
         service.setExpiry(options[(options.indexOf(service.expirySeconds || 0) + 1) % options.length]);
     }
     onItemsChanged: if (!items.some(item => item.id === selectedId)) selectedId = items.length ? items[0].id : ""
-    Component.onCompleted: { if (service) service.search(""); Qt.callLater(focusInitial); }
+    Component.onCompleted: Qt.callLater(focusInitial)
     PanelHeader {
         title: "Clipboard"
         Label { text: "RAM only · No automatic paste"; color: Theme.muted; font.pixelSize: Theme.supportSize }
@@ -42,7 +41,7 @@ AdaptivePanel {
         Layout.fillWidth: true
         placeholderText: "Search copied text or PNG images…"
         maximumLength: 512
-        onTextChanged: { root.selectedId = ""; applySearch.restart(); }
+        onTextChanged: { root.selectedId = ""; root.service?.search(text); }
         Keys.onDownPressed: root.move(1)
         Keys.onUpPressed: root.move(-1)
         onAccepted: root.choose()
@@ -76,11 +75,10 @@ AdaptivePanel {
             onClicked: root.service.clear()
         }
     }
-    Timer { id: applySearch; interval: 80; onTriggered: if (root.service) root.service.search(search.text) }
     PanelList {
         id: list
         objectName: "clipboard-list"
-        rowHeight: 66; maximumHeight: root.previewOpen ? 276 : 416; emptyHeight: 125
+        rowHeight: 66; maximumHeight: previewToggle.expanded ? 276 : 416; emptyHeight: 125
         model: root.items
         currentIndex: root.selected ? root.items.findIndex(item => item.id === root.selected.id) : -1
         boundsBehavior: Flickable.StopAtBounds
@@ -143,10 +141,11 @@ AdaptivePanel {
             width: parent.width
             visible: list.count === 0
             title: !root.service ? "Clipboard history is unavailable in this preview"
+                : root.service.searching ? "Searching clipboard history…"
                 : !root.service.ready ? "Clipboard capture is unavailable"
                 : search.text ? "No matching clipboard items"
                 : root.service.paused ? "History is paused" : "No clipboard history yet"
-            detail: !root.service?.ready ? "" : search.text ? "Try another search."
+            detail: !root.service?.ready || root.service.searching ? "" : search.text ? "Try another search."
                 : root.service.paused ? "Resume history to remember new items." : "Copy text or a PNG image to see it here."
         }
     }
@@ -154,11 +153,11 @@ AdaptivePanel {
     RowLayout {
         visible: !!root.selected
         Layout.fillWidth: true
-        ActionButton {
+        DetailsButton {
+            id: previewToggle
             objectName: "clipboard-preview-toggle"
-            text: (selected ? Icons.expand : Icons.forward) + "  Preview"
-            selected: root.previewOpen; accessibleToggle: true
-            onClicked: root.previewOpen = !root.previewOpen
+            label: "Preview"
+            expanded: true
         }
         Item { Layout.fillWidth: true }
         Label {
@@ -168,7 +167,7 @@ AdaptivePanel {
         ActionButton {
             objectName: "clipboard-copy"
             text: "Copy"; primary: true; showShortcut: true; hintShortcut: "Enter"
-            enabled: !!root.service && !root.service.busy && !applySearch.running
+            enabled: !!root.service && !root.service.busy && !root.service.searching
             onClicked: root.choose()
         }
     }
@@ -232,7 +231,7 @@ AdaptivePanel {
     }
     Shortcut {
         sequence: "Ctrl+Delete"
-        enabled: root.visible && root.shell.panel === "clipboard" && !applySearch.running
+        enabled: root.visible && root.shell.panel === "clipboard" && !!root.selected && !root.service?.searching
         autoRepeat: false
         onActivated: if (root.service && root.selected) root.service.remove(root.selected.id)
     }

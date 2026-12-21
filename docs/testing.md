@@ -60,12 +60,29 @@ Coverage includes:
   checks the order of status reads. A separate worker fixture injects stale,
   duplicate and malformed replies, simulates an unavailable provider, and
   checks that closing a panel suspends polling and blocks new mutations.
+- Shortened deadlines exercise stale replies during a display status read,
+  a silent Apply after closing the panel, and replies delivered during shutdown.
+  A fake updater ignores termination to exercise forced shutdown. The bridge
+  test verifies cleanup of its direct provider child. Recovery sends only a
+  status read and requires a new display review.
 - Node tests run `AIState.js` with overlapping requests, mismatched and duplicate
   results, disconnects and identical edits to a submitted Work draft. The UI
   fixture verifies that oversized Ask requests leave the editor usable.
+- Ask retries preserve the model and new-conversation intent across rejection,
+  editing and refresh. Loading another chat blocks a pending follow-up until
+  its destination is restored or the user starts a new conversation.
 - Work drafts keep their session ID across filtering and catalog removal.
-  The UI and service both reject a mismatched destination. The AI status is
-  checked at content widths of 408, 568 and 780 logical pixels.
+  The UI and service both reject a mismatched destination.
+  The Work creation fixture replaces a model with one from a different provider
+  using the same ID, then restores the original at a different position.
+  Only explicit activation creates a session.
+- At 1×, 1.5× and 2×, the AI fixture checks controls and wrapped text at
+  408, 568 and 780 logical pixels across Ask, interruption, Work, History,
+  deletion review, Settings and connection recovery. It checks forward and
+  backward focus order when Ask actions split across rows.
+- Battery, Displays, Health and Updates render busy, stale and recovered
+  snapshots from 408 logical pixels up to their normal content widths.
+  Checks cover panel titles, action bounds and long identifiers in messages.
 - At those scales, the desktop fixture checks six bar widths from 480 to
   1440 logical pixels, workspace scrolling, Wi-Fi password clearing, sound
   focus, leap-day navigation, Do Not Disturb history and the painted OSD level.
@@ -74,6 +91,8 @@ Coverage includes:
   acronym matches stay local, power actions receive no typo correction, and
   typing/highlighting never executes anything. JavaScript ranking tests also
   verify stable ties, multiword matching, normalization and oversized queries.
+  A stale command reply cannot release a pending network operation. Wi-Fi
+  toggle tests exercise both radio states and reject unknown readback.
 - Built-in and missing native icons without a desktop icon theme. The native AI
   bar test checks the Nerd Font brain glyph's bounds, alignment and actual
   painted pixels, rejecting a zero-width glyph or a window-sized image grab.
@@ -117,6 +136,9 @@ Coverage includes:
   test window. Fake services record pairing, stop, clipboard actions, keyboard
   navigation and power requests. The Clipboard fixture checks that arrow keys
   move the visible focus ring without copying and Return copies exactly once.
+  A recording helper delays search and copy responses across query changes
+  and reopening. Stale rows cannot trigger copy or removal, and stale copy
+  acknowledgments cannot dismiss the current picker.
   Wayland placement still requires a native test.
 - Command pins use isolated account-local persistence. Rendered keyboard tests
   cover pin/unpin, ordering and reconnect without replay at 1×, 1.5× and 2×.

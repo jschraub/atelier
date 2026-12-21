@@ -30,7 +30,8 @@ ShellRoot {
     property string panel: ""
     onPanelChanged: launcherRequest++
     property string message: ""
-    property bool networkBusy: false
+    property bool panelNetworkBusy: false
+    readonly property bool networkBusy: panelNetworkBusy || controlActions.networkBusy
     property var bootOptions: ({})
     property string powerPending: ""
     property var desktopServices: services.item
@@ -57,7 +58,7 @@ ShellRoot {
         }
         const owner = launcherActions.includes(action) ? { requestId: launcherRequest } : {};
         backend.write(JSON.stringify(Object.assign({}, extra, owner, { action })) + "\n");
-        if (networkActions.includes(action)) { networkBusy = true; message = ""; }
+        if (networkActions.includes(action)) { panelNetworkBusy = true; message = ""; }
         return true;
     }
     // Reconstruct reads from the visible panel. Never retain requests across restarts.
@@ -137,7 +138,7 @@ ShellRoot {
                     if (event.data.ok && panel === "power") close();
                 }
                 if (networkActions.includes(event.data.action)) {
-                    networkBusy = false;
+                    panelNetworkBusy = false;
                     if (panel !== "network") break;
                 }
                 if (!event.data.ok) message = event.data.message;
@@ -189,7 +190,7 @@ ShellRoot {
         onExited: {
             const pendingControl = controlActions.busy || root.networkBusy;
             controlActions.reset();
-            root.networkBusy = false;
+            root.panelNetworkBusy = false;
             root.ready = false;
             root.bootOptions = {};
             root.message = root.powerPending

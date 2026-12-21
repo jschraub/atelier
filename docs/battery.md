@@ -25,7 +25,9 @@ overview. Press **Alt+R** to refresh immediately.
 - Charge-limit presets appear only when the battery exposes a readable
   `charge_control_end_threshold`. Presets are 60%, 80% and 100%, constrained by
   any existing start threshold. The current setting is never changed on open.
-- Activating a preset opens Ghostty with the old and proposed limit. Approval
+- Activating a preset opens the preferred terminal via `xdg-terminal-exec`
+  with the old and proposed limit. The review holds a lock while waiting for
+  approval, including when the terminal launcher exits after handoff. Approval
   and interactive sudo are required. Only a validated battery threshold path and
   the selected numeric preset reach `tee`. A fresh readback must confirm the
   change. Driver refusal and cancelled authorization do not trigger retries.

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -14,6 +15,11 @@ SETUP_ACTION = re.compile(r'^setup-[a-z0-9-]+$')
 
 def valid_action(action):
     return isinstance(action, str) and (action in BASE_ACTIONS or bool(SETUP_ACTION.fullmatch(action)))
+
+
+def stop_bridge(signum, frame):
+    # Unwind a blocked provider read through the normal child cleanup path.
+    raise SystemExit(0)
 
 
 def main():
@@ -42,6 +48,7 @@ def main():
         return
 
     try:
+        signal.signal(signal.SIGTERM, stop_bridge)
         for line in sys.stdin:
             request = {}
             try:
@@ -85,6 +92,7 @@ def main():
                     child.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     child.kill()
+                    child.wait()
 
 
 if __name__ == '__main__':

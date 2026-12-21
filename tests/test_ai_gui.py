@@ -59,6 +59,42 @@ class AIGuiTest(unittest.TestCase):
                 for error in ('ERROR', 'ReferenceError', 'TypeError', 'Unable to assign', 'Binding loop'):
                     self.assertNotIn(error, output, output)
 
+    def test_rejected_launcher_retry_keeps_new_conversation_and_model(self):
+        with self.service_fixture('reject-second') as (ipc, wait_for, requests):
+            ipc('prepare', 'Earlier conversation', 'true')
+            wait_for(lambda s: s['chat'].get('id') == 'sesFixture1' and not s['busy'])
+            ipc('launchAlternate')
+            wait_for(lambda s: s['draft'] == 'Separate question' and not s['busy'])
+            ipc('close')
+            ipc('prepare', '', 'false')
+            ipc('refresh')
+            wait_for(lambda s: s['canAsk'] and any(r['action'] == 'load' for r in requests()))
+            ipc('edit', 'Edited separate question')
+            ipc('ask')
+            wait_for(lambda s: s['chat'].get('id') == 'sesFixture3' and not s['busy'])
+            asks = [r for r in requests() if r['action'] == 'ask']
+            self.assertEqual(len(asks), 3)
+            self.assertTrue(asks[-1]['fresh'])
+            self.assertEqual(asks[-1]['sessionId'], '')
+            self.assertEqual(asks[-1]['model']['id'], 'alternate')
+            self.assertEqual(asks[-1]['prompt'], 'Edited separate question')
+
+    def test_followup_cannot_move_to_a_different_conversation_on_load(self):
+        with self.service_fixture('ok') as (ipc, wait_for, requests):
+            ipc('prepare', 'Original', 'true')
+            wait_for(lambda s: s['chat'].get('id') and not s['busy'])
+            ipc('edit', 'Keep this follow-up')
+            ipc('loadOther')
+            wait_for(lambda s: s['chat'].get('id') == 'sesOther' and not s['canAsk'])
+            ipc('ask')
+            wait_for(lambda s: 'original conversation' in s['message'])
+            self.assertEqual(sum(r['action'] == 'ask' for r in requests()), 1)
+            ipc('newQuestion')
+            wait_for(lambda s: s['canAsk'] and not s['chat'].get('id'))
+            ipc('ask')
+            wait_for(lambda s: s['chat'].get('id') and not s['busy'])
+            self.assertTrue([r for r in requests() if r['action'] == 'ask'][-1]['fresh'])
+
     def test_oversized_request_keeps_draft_without_waiting_for_a_reply(self):
         with self.service_fixture('ok') as (ipc, wait_for, requests):
             ipc('prepare', '', 'false')
@@ -305,6 +341,7 @@ class AIGuiTest(unittest.TestCase):
                 target = Path(directory) / 'atelier'
                 shutil.copytree(CONFIG, target)
                 shutil.copyfile(ROOT / 'tests/atelier-ai.qml', target / 'test.qml')
+                shutil.copy(ROOT / 'tests/LayoutChecks.js', target)
                 process = subprocess.Popen([QS, '-p', str(target / 'test.qml'), '--no-color'],
                                            env=dict(os.environ, QT_SCALE_FACTOR=scale),
                                            stdout=log, stderr=subprocess.STDOUT)
@@ -398,6 +435,28 @@ class AIGuiTest(unittest.TestCase):
                     ipc('key', 'Ctrl+Return')
                     self.assertEqual(state()['requests'][-1], {'action': 'prompt', 'id': 'sesOne', 'prompt': 'Continue this session'})
                     ipc('newWork')
+                    before = len(state()['requests'])
+                    ipc('workDirectory')
+                    ipc('focusControl', 'ai-work-model')
+                    ipc('key', 'Alt+Down')
+                    ipc('key', 'Down')
+                    ipc('key', 'Return')
+                    self.assertEqual(state()['workModelIndex'], 1)
+                    ipc('catalog', 'false')
+                    self.assertEqual(state()['workModelIndex'], -1)
+                    self.assertFalse(state()['createEnabled'])
+                    ipc('catalog', 'false')
+                    self.assertEqual(state()['workModelIndex'], -1)
+                    ipc('catalog', 'true')
+                    self.assertEqual(state()['workModelIndex'], 2)
+                    ipc('catalog', 'true')
+                    self.assertEqual(state()['workModelIndex'], 2)
+                    self.assertTrue(state()['createEnabled'])
+                    self.assertEqual(len(state()['requests']), before)
+                    ipc('focusControl', 'ai-work-create')
+                    ipc('key', 'Return')
+                    self.assertEqual(state()['requests'][-1]['action'], 'create')
+                    self.assertEqual(state()['requests'][-1]['model']['providerID'], 'local')
                     ipc('workResult', 'create', 'false')
                     self.assertTrue(state()['creating'], 'Creation errors must leave the form available to correct')
                     ipc('workResult', 'create', 'true')

@@ -8,6 +8,15 @@ AdaptivePanel {
     id: root
     required property var shell
     readonly property var service: shell.aiService
+    component ActionGroups: GridLayout {
+        required property Item leading
+        required property Item trailing
+        // Fixed-size buttons must not constrain the width used to decide
+        // whether both groups fit, especially when resizing in either direction.
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: Number.POSITIVE_INFINITY
+        columns: width >= leading.implicitWidth + trailing.implicitWidth + columnSpacing ? 2 : 1
+    }
     readonly property bool needsDestination: !!service.workDraft.text.trim()
         && !AI.workDestination(service.workDraft, service.selectedSession, filtered)
     readonly property bool canSendWork: service.mode === "work" && !creating && service.canWork && !service.workBusy
@@ -24,7 +33,6 @@ AdaptivePanel {
     }
     readonly property var issue: service.actionIssue || service.connectionIssue || null
     property bool creating: false
-    property var newModel: null
     property string workSearch: service.filter
     readonly property var filtered: service.sessions.filter(s =>
         (s.title + " " + s.directory).toLowerCase().includes(workSearch.toLowerCase()))
@@ -94,10 +102,10 @@ AdaptivePanel {
         }
     }
     HintText { visible: about.selected; text: about.detail }
-    GridLayout {
+    ActionGroups {
         id: navigation
         Layout.fillWidth: true
-        columns: width >= tabs.implicitWidth + connection.implicitWidth + columnSpacing ? 2 : 1
+        leading: tabs; trailing: connection
         RowLayout {
             id: tabs
             readonly property bool shortcuts: navigation.width >= 440
@@ -142,7 +150,7 @@ AdaptivePanel {
                 objectName: "ai-recovery-message"
                 text: service.message || (root.issue ? root.issue.message : "Connect to OpenCode to discover models and sessions. Your drafts stay here.")
                 color: service.messageKind === "error" ? Theme.dangerText : Theme.muted
-                Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
             }
             RowLayout {
                 visible: !!root.issue && (["setup", "connect", "settings"].includes(root.issue.recovery) || !service.started)
@@ -162,70 +170,24 @@ AdaptivePanel {
             }
         }
     }
-    SelectField {
-        id: modelPicker
+    ModelPicker {
         objectName: "ai-model"
         visible: ["ask", "settings"].includes(service.mode)
-        Layout.fillWidth: true
-        model: [{ label: "OpenCode default", id: "", providerID: "" }].concat(service.models); textRole: "label"
-        currentIndex: service.selectedModel ? (
-            service.models.findIndex(m => m.id === service.selectedModel.id && m.providerID === service.selectedModel.providerID) < 0 ? -1
-            : service.models.findIndex(m => m.id === service.selectedModel.id && m.providerID === service.selectedModel.providerID) + 1) : 0
+        defaultLabel: "OpenCode default"
+        models: service.models
+        choice: service.mode === "settings" ? service.selectedModel : service.askModel
         enabled: service.canWork && !service.askBusy && !service.loadRequest
-            && (!service.chat.messages.length || service.mode === "settings")
+            && (!service.chat.messages.length || service.newAskDraft || service.mode === "settings")
         Accessible.name: "Ask model"
-        Accessible.description: service.chat.messages.length && service.mode !== "settings"
+        Accessible.description: service.chat.messages.length && !service.newAskDraft && service.mode !== "settings"
             ? "This conversation keeps its model. Start a new conversation to change it."
             : "Choose a model without submitting a question. Alt+Down opens the list."
-        displayText: currentIndex < 0 ? "Choose an available model" : currentText
-        onActivated: index => service.selectedModel = index > 0 ? service.models[index - 1] : null
+        onChosen: selection => service.chooseModel(selection)
     }
-    ColumnLayout {
+    AskSettingsPanel {
         visible: service.mode === "settings"
-        Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
-        Label { text: "Ask defaults"; font.pixelSize: Theme.sectionSize; font.weight: Font.Medium }
-        ActionButton {
-            objectName: "ai-allow-web"
-            text: "Web search and fetch: " + (selected ? "On" : "Off")
-            Accessible.name: "Allow web search and fetch for Ask"
-            accessibleToggle: true; selected: service.settingsAllowWeb
-            enabled: !service.askBusy
-            onClicked: service.settingsAllowWeb = !service.settingsAllowWeb
-        }
-        SelectField {
-            objectName: "ai-retention"
-            Layout.fillWidth: true
-            model: [{ label: "Ask history: keep forever", days: 0 }, { label: "Review conversations older than 7 days", days: 7 },
-                    { label: "Review conversations older than 30 days", days: 30 }, { label: "Review conversations older than 90 days", days: 90 }]
-            textRole: "label"; currentIndex: [0, 7, 30, 90].indexOf(service.settingsRetentionDays)
-            Accessible.name: "Ask history retention period"
-            onActivated: index => service.settingsRetentionDays = model[index].days
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            HintText { text: "Saved defaults apply to future questions. Retention marks conversations for review in History. Nothing is deleted automatically." }
-            ActionButton {
-                objectName: "ai-save-defaults"
-                primary: true
-                disabledHint: service.askBusy ? "Wait for the current answer to finish." : "Connect to OpenCode first."
-                text: "Save Ask defaults"; enabled: service.canWork && !service.askBusy
-                onClicked: service.send("preferences", { model: service.selectedModel, allowWeb: service.settingsAllowWeb,
-                    retentionDays: service.settingsRetentionDays })
-            }
-        }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-        Label { text: "Providers"; font.pixelSize: Theme.sectionSize; font.weight: Font.Medium }
-        HintText { text: "OpenCode manages sign-in and credentials. Subscription sign-in and API billing are separate choices." }
-        Repeater {
-            model: service.providers
-            DetailRow { required property var modelData; label: modelData.name || modelData.id; value: modelData.activation || "Unknown" }
-        }
-        Flow {
-            Layout.fillWidth: true; spacing: 6
-            ActionButton { text: "Connect providers ↗"; enabled: service.started; onClicked: service.send("connect") }
-            ActionButton { text: "Provider configuration ↗"; enabled: service.started; onClicked: service.send("edit-config") }
-            ActionButton { text: "Provider guide ↗"; enabled: service.started; onClicked: service.send("provider-config") }
-        }
+        Layout.fillWidth: true; Layout.fillHeight: true
+        service: root.service
     }
     AskHistoryPanel {
         id: historyPanel
@@ -239,7 +201,7 @@ AdaptivePanel {
         Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            Label { text: service.targetLabel; color: Theme.muted; Layout.fillWidth: true; font.pixelSize: 12; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            HintText { text: service.targetLabel; font.pixelSize: 12 }
             ActionButton {
                 objectName: "ai-new-conversation"; text: "New conversation"
                 enabled: service.connected && !service.askBusy && !service.historyBusy && !service.loadRequest
@@ -281,6 +243,10 @@ AdaptivePanel {
             text: "Latest message ↓"
             onClicked: { conversation.followTail = true; conversation.positionViewAtEnd(); }
         }
+        HintText {
+            visible: service.newAskDraft && !!service.chat.id
+            text: "This draft starts a new conversation."
+        }
         Controls.ScrollView {
             Layout.fillWidth: true; Layout.preferredHeight: 94
             clip: true
@@ -290,9 +256,7 @@ AdaptivePanel {
                 id: prompt
                 objectName: "ai-prompt"
                 text: service.draft
-                onTextChanged: if (activeFocus && text !== service.draft) {
-                    service.pendingLaunch = null; service.draft = text;
-                }
+                onTextChanged: if (activeFocus && text !== service.draft) service.editAsk(text)
                 placeholderText: "Ask a question…"
                 Accessible.name: "AI question"
                 Keys.onEscapePressed: event => { if (!event.isAutoRepeat && !root.dismiss()) shell.close(); }
@@ -303,23 +267,34 @@ AdaptivePanel {
             text: service.askBlocker; color: Theme.muted; font.pixelSize: 12
             Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
         }
-        RowLayout {
+        ActionGroups {
             Layout.fillWidth: true
-            ActionButton {
-                id: sendAsk
-                primary: true
-                disabledHint: service.askBusy ? "An answer is in progress." : service.askBlocker || "Enter a question first."
-                text: service.askBusy ? "Thinking…" : "Ask"
-                objectName: "ai-send"
-                enabled: service.canAsk && !service.askBusy && service.draft.trim().length > 0
-                showShortcut: true; hintShortcut: "Ctrl+Enter"; onClicked: service.submitAsk()
+            leading: askActions; trailing: openChat
+            RowLayout {
+                id: askActions
+                ActionButton {
+                    id: sendAsk
+                    primary: true
+                    disabledHint: service.askBusy ? "An answer is in progress." : service.askBlocker || "Enter a question first."
+                    text: service.askBusy ? "Thinking…" : "Ask"
+                    objectName: "ai-send"
+                    enabled: service.canAsk && !service.askBusy && service.draft.trim().length > 0
+                    showShortcut: true; hintShortcut: "Ctrl+Enter"; onClicked: service.submitAsk()
+                }
+                ActionButton {
+                    objectName: "ai-interrupt"
+                    text: service.cancelRequest ? "Interrupting…" : "Interrupt"; visible: service.askBusy
+                    enabled: service.connected && !service.cancelRequest; onClicked: service.interruptAsk()
+                }
             }
             ActionButton {
-                text: service.cancelRequest ? "Interrupting…" : "Interrupt"; visible: service.askBusy
-                enabled: service.connected && !service.cancelRequest; onClicked: service.interruptAsk()
+                id: openChat
+                objectName: "ai-open-chat"
+                Layout.alignment: Qt.AlignRight
+                text: "Open in OpenCode ↗"; visible: !!service.chat.id
+                enabled: service.canWork && !service.workBusy
+                onClicked: service.work("open", { id: service.chat.id })
             }
-            Item { Layout.fillWidth: true }
-            ActionButton { text: "Open in OpenCode ↗"; visible: !!service.chat.id; enabled: service.canWork && !service.workBusy; onClicked: service.work("open", { id: service.chat.id }) }
         }
         SelectField {
             visible: service.asks.length > 0
@@ -353,29 +328,10 @@ AdaptivePanel {
             }
             ActionButton { text: root.creating ? Icons.back + " Back" : "New work"; enabled: !service.workBusy; onClicked: root.creating = !root.creating }
         }
-        ColumnLayout {
+        WorkCreationForm {
             visible: root.creating
-            Layout.fillWidth: true; spacing: 8
-            SelectField {
-                Layout.fillWidth: true; model: service.projects; textRole: "name"
-                currentIndex: -1; displayText: currentIndex < 0 ? "Choose a known project" : currentText
-                Accessible.name: "Work project"
-                onActivated: index => directory.text = service.projects[index].directory
-            }
-            SearchField { id: directory; Layout.fillWidth: true; placeholderText: "Or enter an absolute project directory"; Accessible.name: "New work directory" }
-            SelectField {
-                Layout.fillWidth: true
-                model: [{ label: "OpenCode's project default", id: "", providerID: "" }].concat(service.models)
-                textRole: "label"; Accessible.name: "New work model"
-                onActivated: index => root.newModel = index > 0 ? service.models[index - 1] : null
-            }
-            ActionButton {
-                text: service.workBusy ? "Creating…" : "Create session"; enabled: service.canWork && directory.text.trim().length > 0 && !service.workBusy
-                onClicked: {
-                    service.work("create", { directory: directory.text, model: root.newModel });
-                }
-            }
-            Label { Layout.fillWidth: true; color: Theme.muted; wrapMode: Text.WordWrap; text: "Creation does not run a prompt. Project instructions and OpenCode permissions apply when work begins."; font.pixelSize: 11 }
+            Layout.fillWidth: true
+            service: root.service
         }
         PanelList {
             id: workList
@@ -422,23 +378,28 @@ AdaptivePanel {
                 onTextChanged: if (activeFocus && text !== service.workDraft.text) root.editWork(text)
             }
         }
-        RowLayout {
-            visible: !root.creating
+        ActionGroups {
             Layout.fillWidth: true
+            leading: sendWorkButton; trailing: sessionActions
+            visible: !root.creating
             ActionButton {
+                id: sendWorkButton
                 objectName: "ai-work-send"
                 text: service.workBusy ? "Working…" : "Send"; enabled: root.canSendWork
                 primary: true; showShortcut: true; hintShortcut: "Ctrl+Enter"
                 disabledHint: !service.canWork ? "Connect to OpenCode first." : service.workBusy ? "Wait for the current request." : root.needsDestination ? "Select a session first." : "Enter instructions first."
                 onClicked: root.sendWork()
             }
-            Item { Layout.fillWidth: true }
-            ActionButton { text: "Open in OpenCode ↗"; enabled: service.canWork && !!service.selectedSession && !service.workBusy; onClicked: service.work("open", { id: service.selectedSession.id }) }
-            ActionButton {
-                text: "Interrupt"; dangerous: true
-                disabledHint: "Choose an active session to interrupt."
-                enabled: service.canWork && !!service.selectedSession && ["Working", "Needs attention"].includes(service.selectedSession.status) && !service.workBusy
-                onClicked: service.work("interrupt", { id: service.selectedSession.id })
+            RowLayout {
+                id: sessionActions
+                Layout.alignment: Qt.AlignRight
+                ActionButton { text: "Open in OpenCode ↗"; enabled: service.canWork && !!service.selectedSession && !service.workBusy; onClicked: service.work("open", { id: service.selectedSession.id }) }
+                ActionButton {
+                    text: "Interrupt"; dangerous: true
+                    disabledHint: "Choose an active session to interrupt."
+                    enabled: service.canWork && !!service.selectedSession && ["Working", "Needs attention"].includes(service.selectedSession.status) && !service.workBusy
+                    onClicked: service.work("interrupt", { id: service.selectedSession.id })
+                }
             }
         }
         Label {

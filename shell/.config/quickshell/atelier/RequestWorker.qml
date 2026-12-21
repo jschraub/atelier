@@ -7,6 +7,9 @@ QtObject {
     required property string helper
     property bool opened: false
     property int pollInterval: 0
+    property int statusTimeout: 20000
+    property int actionTimeout: 60000
+    property string timeoutHint: ""
     readonly property bool started: process.ready
     readonly property bool busy: process.pending !== 0
     signal requesting()
@@ -18,7 +21,8 @@ QtObject {
 
     onOpenedChanged: if (opened && process) refresh()
     function refresh() {
-        if (!process.running) process.running = true;
+        if (process.stopping) process.refreshRequested = true;
+        else if (!process.running) process.running = true;
         else request("status");
     }
     function request(action, fields) {
@@ -26,6 +30,8 @@ QtObject {
         const requestId = ++process.sequence;
         const request = Object.assign({}, fields, { action, requestId });
         process.pending = requestId;
+        deadline.reading = action === "status";
+        deadline.restart();
         requesting();
         process.write(JSON.stringify(request) + "\n");
         return true;
@@ -36,6 +42,7 @@ QtObject {
         try { reply = JSON.parse(line); } catch (error) { reply = null; }
         const result = reply?.type === "result" && Number.isInteger(reply.requestId);
         if (result && reply.requestId !== process.pending) return;
+        deadline.stop();
         process.pending = 0;
         if (reply?.type === "unavailable" && typeof reply.message === "string") {
             process.unavailable = reply.message;
@@ -48,8 +55,34 @@ QtObject {
             rejected(reply.message);
         } else invalid();
     }
+    // A hidden panel still owns its in-flight operation. Polling and late
+    // replies must never extend its deadline or replay it after a restart.
+    readonly property Timer deadline: Timer {
+        property bool reading: true
+        interval: reading ? root.statusTimeout : root.actionTimeout
+        onTriggered: {
+            if (!root.busy) return;
+            process.stopping = true;
+            process.ready = false;
+            process.pending = 0;
+            const message = reading
+                ? "Status timed out. Previous results are stale. Refresh to reconnect."
+                : "Request timed out. The outcome is unknown. Refresh to inspect current state. No action was retried.";
+            root.stopped(message + (root.timeoutHint ? " " + root.timeoutHint : ""));
+            // Signal the helper alone. A separately launched terminal can
+            // still be active. Give the update bridge time to reap its provider.
+            process.signal(15);
+        }
+    }
+    readonly property Timer shutdown: Timer {
+        interval: 7000
+        running: process.stopping
+        onTriggered: if (process.stopping && process.running) process.signal(9)
+    }
     readonly property Process process: Process {
         property bool ready: false
+        property bool stopping: false
+        property bool refreshRequested: false
         property int sequence: 0
         property int pending: 0
         property string unavailable: ""
@@ -61,11 +94,16 @@ QtObject {
             root.request("status");
         }
         stdout: SplitParser { onRead: line => root.receive(line) }
-        stderr: SplitParser { onRead: root.diagnostic() }
+        stderr: SplitParser { onRead: if (!process.stopping) root.diagnostic() }
         onExited: {
+            root.deadline.stop();
             ready = false;
             pending = 0;
-            if (!unavailable) root.stopped("");
+            if (stopping) {
+                stopping = false;
+                if (refreshRequested && root.opened) root.refresh();
+                refreshRequested = false;
+            } else if (!unavailable) root.stopped("");
         }
     }
     readonly property Timer poll: Timer {

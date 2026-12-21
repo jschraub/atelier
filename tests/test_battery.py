@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / 'shell/.config/quickshell/atelier/battery.py'
@@ -18,6 +18,7 @@ class BatteryTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.enterContext(patch.dict(battery.os.environ, XDG_RUNTIME_DIR=str(self.root)))
         self.calls = []
         self.active = 'balanced'
         self.controller = battery.BatteryController(root=self.root, run=self.command, spawn=Mock())
@@ -122,11 +123,23 @@ class BatteryTest(unittest.TestCase):
         self.controller.spawn.return_value.poll.return_value = None
         self.controller.handle(dict(action='set-limit', battery='BAT1', limit=80))
         argv = self.controller.spawn.call_args.args[0]
+        self.assertEqual(argv[:2], ['xdg-terminal-exec', '--'])
         self.assertEqual(argv[-3:], ['--set-charge-limit', 'BAT1', '80'])
         self.assertFalse(any(call[0][0] == 'sudo' for call in self.calls))
         with self.assertRaises(battery.BatteryError):
             self.controller.handle(dict(action='set-limit', battery='BAT1', limit=60))
         self.controller.spawn.assert_called_once()
+
+    def test_detached_terminal_review_still_owns_the_charge_limit_lock(self):
+        self.assertFalse(self.controller.status()['terminal_active'])
+        self.assertFalse(battery.review_path().exists())
+        with battery.review_path().open('w') as review:
+            battery.fcntl.flock(review, battery.fcntl.LOCK_EX)
+            self.assertTrue(self.controller.status()['terminal_active'])
+            with self.assertRaisesRegex(battery.BatteryError, 'review terminal'):
+                self.controller.handle(dict(action='set-limit', battery='BAT1', limit=80))
+            self.controller.spawn.assert_not_called()
+        self.assertFalse(self.controller.status()['terminal_active'])
 
     def test_unsupported_limits_paths_types_and_lower_start_threshold_conflicts_are_rejected(self):
         path = self.device(charge_control_end_threshold=100, charge_control_start_threshold=70)

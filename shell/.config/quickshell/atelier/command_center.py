@@ -1,4 +1,4 @@
-"""Bounded local arithmetic and browser-owned search. No shell evaluation."""
+"""Launcher control policy, bounded arithmetic and browser-owned search."""
 import ast
 import math
 from pathlib import Path
@@ -6,25 +6,64 @@ import subprocess
 import sys
 
 
-AUDIO_CONTROLS = {
-    "volume-up", "volume-down", "volume-set", "mic-volume-set",
-    "mute", "unmute", "mute-toggle", "mic-mute", "mic-unmute", "mic-mute-toggle",
-}
+POWER_OPERATIONS = {"reboot": "reboot", "shutdown": "poweroff", "suspend": "suspend"}
+VOLUME_SET = ("volume-set", "mic-volume-set")
+VOLUME_STEP = ("volume-up", "volume-down")
+MUTE = ("mute", "unmute", "mute-toggle", "mic-mute", "mic-unmute", "mic-mute-toggle")
+AUDIO_CONTROLS = VOLUME_SET + VOLUME_STEP + MUTE
+WIFI_TYPES = ("802-11-wireless", "wifi")
+VPN_TYPES = ("vpn", "wireguard")
+
+
+def connection_context(profiles, active, proton):
+    active_ids = {profile["uuid"] for profile in active}
+    allowed = WIFI_TYPES if proton else WIFI_TYPES + VPN_TYPES
+    return {"proton": proton, "connections": [
+        {**profile, "active": profile["uuid"] in active_ids}
+        for profile in profiles if profile["type"] in allowed
+    ]}
+
+
+def run_control(request, *, command, connections, dispatch):
+    """Resolve stateful controls at activation. Power requires a synchronous result."""
+    identifier = request.get("id")
+    if identifier == "wifi-toggle":
+        state = command(["nmcli", "radio", "wifi"])
+        if state not in ("enabled", "disabled"):
+            raise ValueError("Wi-Fi state is unavailable. Open Connectivity for details.")
+        return dispatch({"action": "wifi", "enabled": state == "disabled"})
+    if isinstance(identifier, str) and identifier in POWER_OPERATIONS:
+        try:
+            command(["systemctl", POWER_OPERATIONS[identifier]], timeout=30, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError("Power request failed, was cancelled, or its result is unknown. "
+                             "No fallback or retry was attempted.") from None
+        return
+    if identifier in ("connection-up", "connection-down"):
+        uuid = request.get("uuid")
+        if not isinstance(uuid, str) or not any(
+                c["uuid"] == uuid and c["type"] in WIFI_TYPES + VPN_TYPES for c in connections()):
+            raise ValueError("Saved connection is no longer available. Open Connectivity.")
+        command(["nmcli", "--wait", "20", "connection",
+                 "up" if identifier == "connection-up" else "down", "uuid", uuid],
+                timeout=25, stdin=subprocess.DEVNULL)
+        return
+    return dispatch(control_request(identifier, request.get("value")))
 
 
 def control_request(identifier, value=None):
     """Translate a fixed control vocabulary, never command text, to panel actions."""
     if not isinstance(identifier, str):
         raise ValueError("Choose an available control.")
-    if identifier in ("volume-set", "mic-volume-set"):
+    if identifier in VOLUME_SET:
         if type(value) is not int or not 0 <= value <= 100:
             raise ValueError("Volume must be a whole percentage from 0 to 100.")
         return {"action": "volume" if identifier == "volume-set" else "mic-volume", "percent": value}
-    if identifier in ("volume-up", "volume-down"):
+    if identifier in VOLUME_STEP:
         return {"action": "volume-step", "delta": 5 if identifier == "volume-up" else -5}
     if identifier in ("lock", "logout", "reboot", "shutdown", "suspend"):
         return {"action": "power", "choice": identifier}
-    if identifier in ("mute", "unmute", "mute-toggle", "mic-mute", "mic-unmute", "mic-mute-toggle"):
+    if identifier in MUTE:
         return {"action": "mic-mute" if identifier.startswith("mic-") else "mute",
                 "mode": "toggle" if identifier.endswith("toggle") else "off" if "unmute" in identifier else "on"}
     if identifier in ("wifi-on", "wifi-off"):

@@ -253,10 +253,21 @@ class ClipboardProtocolTest(unittest.TestCase):
                 captured = event()['data']
                 self.assertEqual(captured['count'], 1)
                 self.assertEqual(captured['items'], [], 'Hidden panel must not receive clipboard payloads')
-                rows = request('list')['data']['items']
+                listed = request('list', generation=7)['data']
+                self.assertEqual(listed['generation'], 7)
+                rows = listed['items']
                 self.assertEqual(rows[0]['text'].encode(), payload)
-                copied = request('copy', id=rows[0]['id'])
+                for action in ('copy', 'delete'):
+                    process.stdin.write(json.dumps(dict(action=action, id=rows[0]['id'], generation=6)).encode() + b'\n')
+                self.assertEqual(request('list', generation=8)['data']['items'], rows)
+                self.assertFalse((root / 'copied').exists())
+                failed = request('copy', id='expired', generation=8, requestId=11)
+                self.assertTrue(failed['data']['message'])
+                self.assertEqual(failed['data']['requestId'], 11)
+                copied = request('copy', id=rows[0]['id'], generation=8, requestId=12)
                 self.assertEqual(copied['type'], 'copied')
+                self.assertEqual(copied['data']['generation'], 8)
+                self.assertEqual(copied['data']['requestId'], 12)
                 self.assertEqual((root / 'copied').read_bytes(), payload)
                 self.assertTrue(request('pause', paused=True)['data']['paused'])
                 self.assertEqual(pause_file.stat().st_mode & 0o777, 0o600)

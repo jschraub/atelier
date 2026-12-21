@@ -129,23 +129,49 @@ def set_limit(name, value, confirm, run=subprocess.run, root=SYSFS):
     return f'Confirmed {name} charge limit: {value}%. Persistence across reboot depends on the driver/firmware.'
 
 
+def review_path():
+    directory = Path(os.environ.get('XDG_RUNTIME_DIR') or Path.home() / '.local/state/atelier')
+    return directory / 'atelier-charge-limit.lock'
+
+
+def review_active():
+    # A terminal may hand off to an existing window and exit before the
+    # reviewer. Inspect the reviewer's lock without creating a file on reads.
+    try:
+        fd = os.open(review_path(), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+
+
 class BatteryController:
     def __init__(self, root=SYSFS, run=subprocess.run, spawn=subprocess.Popen):
         self.root, self.run, self.spawn = root, run, spawn
         self.terminal = None
 
+    def reviewing(self):
+        return (self.terminal is not None and self.terminal.poll() is None) or review_active()
+
     def status(self, message=''):
-        active = self.terminal is not None and self.terminal.poll() is None
+        active = self.reviewing()
         if self.terminal is not None and not active:
+            if self.terminal.returncode:
+                message = 'Could not open the review terminal. Check xdg-terminal-exec and your terminal preference.'
             self.terminal = None
-            message = message or 'Charge-limit terminal closed. Settings below were reread from the hardware.'
+            message = message or 'Charge-limit settings reread from the hardware.'
         return dict(**scan(self.root), profiles=profiles(self.run), terminal_active=active, message=message)
 
     def handle(self, request):
         action = request.get('action')
         if action == 'status':
             return self.status()
-        if self.terminal is not None and self.terminal.poll() is None:
+        if self.reviewing():
             raise BatteryError('Finish or close the charge-limit review terminal first.')
         if action == 'set-profile':
             choice = request.get('profile')
@@ -165,7 +191,7 @@ class BatteryController:
             name, value = request.get('battery'), request.get('limit')
             threshold_device(name, value, self.root)
             self.terminal = self.spawn(
-                ['ghostty', '--gtk-single-instance=false', '-e', sys.executable, '-B',
+                ['xdg-terminal-exec', '--', sys.executable, '-B',
                  str(Path(__file__).resolve()), '--set-charge-limit', name, str(value)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True)
@@ -183,9 +209,9 @@ def main():
                 raise BatteryError('Run this review as your desktop user, not with sudo.')
             name, value = args.set_charge_limit
             threshold_device(name, int(value))
-            directory = Path(os.environ.get('XDG_RUNTIME_DIR') or Path.home() / '.local/state/atelier')
-            directory.mkdir(parents=True, exist_ok=True)
-            descriptor = os.open(directory / 'atelier-charge-limit.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+            path = review_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            descriptor = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
             with os.fdopen(descriptor, 'w') as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

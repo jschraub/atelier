@@ -19,6 +19,7 @@ QtObject {
     readonly property RequestWorker transport: RequestWorker {
         id: worker
         helper: "battery.py"
+        timeoutHint: "Check any open charge-limit review terminal."
         pollInterval: 15000
         onRequesting: root.message = ""
         onReceived: data => {

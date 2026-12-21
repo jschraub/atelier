@@ -305,6 +305,9 @@ export class AIController {
         this.send("chat", this.chat);
     }
     async ask(request) {
+        if (!request.fresh && request.sessionId !== undefined && request.sessionId !== this.chat.id)
+            throw new InputError("Reopen the original conversation before sending this draft.");
+        const destination = request.fresh ? "" : this.chat.id;
         if (this.history.busy) throw new InputError("Wait for the history action before submitting a question.");
         if (this.askPending) throw new InputError("A question is already running.");
         const prompt = text(request.prompt);
@@ -320,7 +323,7 @@ export class AIController {
             await this.reloadPreferences();
             await this.ensureAskProfile();
             if (controller.signal.aborted) return;
-            let id = !request.fresh ? this.chat.id : "";
+            let id = destination;
             if (id) {
                 await this.prepareAskSession(client, await client.session.get({ sessionID: id }, bounded()));
             } else {
@@ -398,7 +401,7 @@ export class AIController {
             const id = sessionID(request.id);
             const session = await client.session.get({ sessionID: id }, bounded());
             if (request.action === "open") {
-                const args = ["ghostty", "-e", "opencode", "--session", id];
+                const args = ["xdg-terminal-exec", "--", "opencode", "--session", id];
                 if (session.location?.directory) args.push(session.location.directory);
                 this.spawn(args);
             } else if (request.action === "prompt") {
@@ -444,7 +447,7 @@ export class AIController {
             return this.readChat(await this.clientFor(), sessionID(request.id));
         }
         case "create": case "open": case "prompt": case "interrupt": return this.work(request);
-        case "connect": this.spawn(["ghostty", "-e", "opencode", "auth", "login"]); return;
+        case "connect": this.spawn(["xdg-terminal-exec", "--", "opencode", "auth", "login"]); return;
         case "provider-config": this.spawn(["xdg-open", "https://opencode.ai/docs/providers"]); return;
         case "edit-config": {
             const base = process.env.XDG_CONFIG_HOME || path.join(this.home, ".config");

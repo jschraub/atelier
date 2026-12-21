@@ -8,11 +8,14 @@ Item {
     readonly property var service: shell.updateService
     readonly property var status: service.status || {}
     readonly property var remote: status.remote || {}
-    readonly property var setup: service.setupAudit || {}
+    readonly property var atelierRemote: status.atelier_remote || {}
+    readonly property bool incoming: remote.behind > 0 || atelierRemote.behind > 0
+    readonly property var setup: service.available ? service.setupAudit || {} : {}
     readonly property var counts: setup.counts || {}
+    readonly property string machine: setup.machine || status.machine || ""
     readonly property bool idle: service.started && service.available && !service.busy
     readonly property bool updating: service.terminalOpen || !!status.update_active
-    readonly property bool needsDeployment: remote.behind > 0 || status.verified_current_checkout === false
+    readonly property bool needsDeployment: incoming || status.verified_current_checkout === false
         || !!status.authentication_refresh_required || (status.missing_dependencies || []).length > 0
         || (!!setup.matrix_update && setup.matrix_update.state === "DRIFT")
     readonly property bool needsSetup: !!counts.DRIFT || (setup.retired_installed || []).length > 0
@@ -54,7 +57,12 @@ Item {
             busy: service.busy
             onBusyChanged: if (!busy && root.waitingForFocus) Qt.callLater(root.focusInitial)
             onRefreshRequested: service.refresh()
-            Label { text: root.setup.machine || root.status.machine || ""; color: Theme.muted; font.pixelSize: Theme.supportSize; Layout.maximumWidth: 160 }
+            Label {
+                id: machineLabel
+                text: root.machine
+                visible: !!text && header.width >= 568 && implicitWidth <= 160
+                color: Theme.muted; font.pixelSize: Theme.supportSize
+            }
             DetailsButton {
                 id: detailsButton
                 objectName: "updates-details-toggle"
@@ -77,6 +85,10 @@ Item {
             ColumnLayout {
                 id: body
                 width: scroll.availableWidth
+                HintText {
+                    visible: !!root.machine && !machineLabel.visible
+                    text: root.machine; font.pixelSize: Theme.supportSize
+                }
                 spacing: 10
                 GridLayout {
                     Layout.fillWidth: true
@@ -88,9 +100,9 @@ Item {
                         Label { text: "Updates"; color: Theme.muted; font.pixelSize: Theme.secondarySize }
                         HintText {
                             objectName: "updates-summary"
-                            text: root.updating ? "Review terminal or update is active"
-                                : !service.available ? (service.busy ? "Reading update status…" : "Update status unavailable")
-                                : root.remote.behind > 0 ? "Update available (cached)"
+                            text: !service.available ? (service.busy ? "Reading update status…" : "Update status unavailable")
+                                : root.updating ? "Review terminal or update is active"
+                                : root.incoming ? "Update available (cached)"
                                 : root.needsDeployment ? "Desktop changes need review"
                                 : root.remote.revision ? "No incoming updates (cached)" : "No cached update information"
                             font.pixelSize: Theme.sectionSize; font.weight: Font.Medium
@@ -125,20 +137,20 @@ Item {
                     visible: !root.setup.available && !!root.setup.error
                     text: root.setup.error || ""
                     color: Theme.dangerText; font.pixelSize: 12
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                 }
                 Label {
                     visible: (root.status.blockers || []).length > 0
                     text: "Update blocked: " + ((root.status.blockers || [])[0] || "")
                         + ((root.status.blockers || []).length > 1 ? "\nMore blockers in Details." : "")
                     color: Theme.dangerText
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                 }
                 Label {
                     visible: !!root.setup.apply_blocker
                     text: root.setup.apply_blocker || ""
                     color: Theme.dangerText
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                 }
                 Label {
                     visible: (root.status.missing_dependencies || []).length > 0 || !!root.status.authentication_refresh_required
@@ -161,7 +173,7 @@ Item {
                     objectName: "updates-message"
                     visible: !!service.message; text: service.message
                     Accessible.role: Accessible.AlertMessage
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                 }
                 Loader {
                     active: root.detailsVisible
@@ -178,6 +190,20 @@ Item {
                                 : root.status.last_verified_checked ? "Not yet recorded" : "Unavailable"
                         }
                         DetailRow { label: "Cached origin/main"; value: root.revision(root.remote.revision) }
+                        DetailRow {
+                            visible: !!root.status.atelier_revision
+                            label: "Atelier checkout"; value: root.revision(root.status.atelier_revision)
+                        }
+                        DetailRow {
+                            visible: !!root.status.atelier_revision
+                            label: "Last verified Atelier"
+                            value: root.status.atelier_last_verified_revision ? root.revision(root.status.atelier_last_verified_revision)
+                                : root.status.last_verified_checked ? "Not yet recorded" : "Unavailable"
+                        }
+                        DetailRow {
+                            visible: !!root.atelierRemote.revision
+                            label: "Atelier cached origin/main"; value: root.revision(root.atelierRemote.revision)
+                        }
                         Label {
                             text: service.checkedAt ? "Last successful network check in this panel: " + service.checkedAt
                                 : "No network check performed in this panel."
@@ -211,13 +237,13 @@ Item {
                             visible: !!root.setup.matrix_update
                             text: "Matrix Studio\n" + ((root.setup.matrix_update || {}).detail || "")
                             color: Theme.muted; font.pixelSize: 12
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                         }
                         Label {
                             visible: (root.status.blockers || []).length > 1
                             text: (root.status.blockers || []).join("\n")
                             color: Theme.dangerText
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                         }
                         Repeater {
                             model: (root.setup.findings || []).filter(f => f.state !== "OK")
@@ -256,7 +282,7 @@ Item {
                             onClicked: service.configureSetup()
                         }
                         Label {
-                            text: "Alt+R  Refresh · Alt+S  Review setup · Alt+M  Machine settings · Alt+U  Review update\nRepairs open in Ghostty. Removal and authentication changes require separate approval."
+                            text: "Alt+R  Refresh · Alt+S  Review setup · Alt+M  Machine settings · Alt+U  Review update\nRepairs open in a terminal. Removal and authentication changes require separate approval."
                             color: Theme.muted; font.pixelSize: 11
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; elide: Text.ElideNone
                         }

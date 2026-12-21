@@ -26,6 +26,7 @@ QtObject {
     readonly property RequestWorker transport: RequestWorker {
         id: worker
         helper: "displays.py"
+        actionTimeout: 90000 // Apply can require twelve compositor readbacks.
         pollInterval: 3000
         onRequesting: root.message = ""
         onReceived: data => {

@@ -243,6 +243,25 @@ function mediaControls(players) {
             { native: "media-" + operation, target: player, disabled: !player?.canControl || !capable }));
 }
 
+function networkControl(row) {
+    return row.id.startsWith("wifi-") || row.id.startsWith("connection-");
+}
+
+function controlBlocker(row, shell) {
+    if (!row.native && !shell.ready) return "System connection unavailable";
+    if (networkControl(row) && shell.networkBusy) return "Network change already in progress";
+    return "";
+}
+
+function operation(row, launcherRequest, requestId) {
+    if (!row.native)
+        return Object.freeze({ launcherRequest, requestId, network: networkControl(row) });
+    const field = row.native === "bluetooth-power" ? "enabled"
+        : row.native === "bluetooth-device" ? "connected" : "";
+    return Object.freeze(field ? { launcherRequest, target: row.target, field, value: row.value }
+                               : { launcherRequest });
+}
+
 function controls(shell) {
     const state = shell.state || {}, service = shell.desktopServices || {};
     return audioControls(state.audio, state.microphone).concat(

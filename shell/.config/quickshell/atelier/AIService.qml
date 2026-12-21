@@ -18,7 +18,9 @@ QtObject {
     property var actionIssue: null
     property string messageKind: "info"
     property string mode: "ask"
-    property string draft: ""
+    property var askDraft: null
+    readonly property string draft: askDraft?.text || ""
+    readonly property bool newAskDraft: !!askDraft && !askDraft.sessionId
     property var workDraft: ({ text: "", sessionId: "" })
     property string filter: ""
     property var selectedModel: null
@@ -52,9 +54,9 @@ QtObject {
     signal workFinished(string action, bool ok)
     readonly property bool pendingSubmit: !!pendingLaunch
     property var pendingLaunch: null
-    readonly property var activeModel: selectedModel || defaultModel
-    readonly property bool modelAvailable: !!activeModel && models.some(m =>
-        m.id === activeModel.id && m.providerID === activeModel.providerID)
+    readonly property var askModel: askDraft?.model || selectedModel
+    readonly property var activeModel: askModel || defaultModel
+    readonly property bool modelAvailable: AI.modelIndex(models, activeModel) >= 0
     readonly property bool canAsk: !askBlocker
     readonly property bool canWork: started && initialized && connected && !refreshing && !historyBusy
     readonly property string statusLabel: !started ? "AI bridge offline" : refreshing ? "Checking OpenCode…"
@@ -66,9 +68,10 @@ QtObject {
         : historyBusy ? "Wait for the history action. Your draft is kept."
         : !connected ? "Start or refresh OpenCode before asking. No question was queued."
         : restoreChatID || loadRequest ? "Loading the conversation. Start a new conversation if it cannot be restored."
+        : askDraft?.sessionId && askDraft.sessionId !== chat.id ? "Reopen the original conversation or choose New conversation to move this draft."
         : !modelAvailable ? (chat.id ? "This conversation's model is unavailable. Start a new conversation to choose another."
             : "Choose an available model, or connect a provider in Settings.") : ""
-    readonly property string targetLabel: (selectedModel ? "OpenCode   " + selectedModel.providerID + " / " + (selectedModel.name || selectedModel.id)
+    readonly property string targetLabel: (askModel ? "OpenCode   " + askModel.providerID + " / " + (askModel.name || askModel.id)
         : defaultModel ? "OpenCode default   " + defaultModel.providerID + " / " + (defaultModel.name || defaultModel.id) : "OpenCode default (start or refresh to discover)")
         + (allowWeb ? "   Web access when needed" : "   Web access disabled")
     function begin() { if (!worker.running) { disconnectReason = ""; worker.running = true; } }
@@ -109,7 +112,7 @@ QtObject {
         if (askBusy && connected && !cancelRequest) send("cancel");
     }
     function failConnection(reason) {
-        if (!draft) draft = AI.pending(bridge, "ask")?.draft || "";
+        if (!askDraft) askDraft = AI.pending(bridge, "ask")?.draft || null;
         pendingLaunch = null; historyPlan = null; refreshHistory = false;
         bridge = AI.disconnected(bridge);
         message = reason; messageKind = "error";
@@ -119,7 +122,8 @@ QtObject {
         if (!started) { message = "AI bridge is starting or unavailable. No action was queued."; return 0; }
         if (action === "load" && askBusy) return 0;
         const id = sequence + 1;
-        const snapshot = action === "ask" ? draft : action === "prompt" ? workDraft : null;
+        const snapshot = action === "ask" ? Object.assign({}, askDraft, { model: extra.model })
+            : action === "prompt" ? workDraft : null;
         const next = AI.begin(bridge, id, action, snapshot);
         if (!next) return 0;
         const line = JSON.stringify(Object.assign({}, extra, { action, requestId: id }));
@@ -134,13 +138,20 @@ QtObject {
         worker.write(line + "\n");
         return id;
     }
+    function editAsk(text) {
+        pendingLaunch = null;
+        askDraft = AI.editAsk(askDraft, text, chat.id, selectedModel);
+    }
+    function chooseModel(model) {
+        selectedModel = model;
+        if (mode === "ask" && askDraft) askDraft = Object.assign({}, askDraft, { model });
+    }
     function prepare(tab, value, query, submit, model) {
         mode = tab; filter = query || "";
-        if (value) draft = value;
         if (model) selectedModel = model;
+        if (value) askDraft = AI.editAsk(null, value, submit ? "" : chat.id, selectedModel);
         if (!actionIssue) message = "";
-        pendingLaunch = submit && value?.trim() ? { draft: value, model: model || selectedModel,
-            usePreferences: !initialized && !model } : null;
+        pendingLaunch = submit && value?.trim() ? askDraft : null;
         begin();
         if (initialized && pendingSubmit) submitPrepared();
     }
@@ -154,16 +165,18 @@ QtObject {
     }
     function submitPrepared() {
         if (!pendingLaunch || !opened || refreshing || !initialized) return;
-        const request = pendingLaunch;
+        const current = pendingLaunch === askDraft;
         pendingLaunch = null;
-        restoreChatID = ""; selectedModel = request.usePreferences ? preferredModel : request.model; draft = request.draft;
-        submitAsk(true);
+        if (!current) return;
+        restoreChatID = "";
+        submitAsk();
     }
-    function submitAsk(fresh) {
+    function submitAsk() {
         if (askBusy || !draft.trim()) return;
         if (!canAsk) { message = askBlocker; messageKind = "error"; return; }
         message = ""; actionIssue = null; messageKind = "info";
-        if (send("ask", { prompt: draft, model: selectedModel, fresh: fresh === true })) draft = "";
+        if (send("ask", { prompt: draft, model: activeModel, fresh: newAskDraft,
+                          sessionId: askDraft.sessionId })) askDraft = null;
     }
     function work(action, extra) {
         if (workBusy) return;
@@ -236,7 +249,7 @@ QtObject {
             workFinished(request.action, !!result.ok);
         }
         if (!result.ok) {
-            if (request.group === "ask" && !draft) draft = request.draft;
+            if (request.group === "ask" && !askDraft) askDraft = request.draft;
             if (request.group === "history") historyPlan = null;
             pendingLaunch = null;
             message = result.message; messageKind = "error";
@@ -245,6 +258,7 @@ QtObject {
         }
         if (request.action === "load") restoreChatID = "";
         if (request.action === "new") {
+            if (askDraft) askDraft = Object.assign({}, askDraft, { sessionId: "" });
             actionIssue = null; message = "New conversation ready. Your draft was kept."; messageKind = "info";
         }
         if (request.group === "refresh") afterRefresh();

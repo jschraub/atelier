@@ -246,13 +246,18 @@ def serve():
     history = History()
     stop = threading.Event()
     output_lock = threading.Lock()
-    state = {'visible': False, 'query': ''}
+    state = {'visible': False, 'query': '', 'generation': 0}
     watchers = []
 
-    def emit(event='state', message=''):
-        data = history.snapshot(state['query'], visible=state['visible'])
-        data.update(ready=len(watchers) == 2 and all(child.poll() is None for child in watchers), message=message)
+    def emit(event='state', message='', request_id=None):
+        # Captures and expiry also publish snapshots. Serialize the query and
+        # generation with the snapshot so an old list cannot acquire a new ID.
         with output_lock:
+            data = history.snapshot(state['query'], visible=state['visible'])
+            data.update(generation=state['generation'],
+                        ready=len(watchers) == 2 and all(child.poll() is None for child in watchers), message=message)
+            if request_id is not None:
+                data['requestId'] = request_id
             try:
                 print(json.dumps({'type': event, 'data': data}), flush=True)
             except BrokenPipeError:
@@ -342,13 +347,17 @@ def serve():
                 monitor.start()
                 emit()
                 for line in sys.stdin:
+                    request_id = None
                     try:
                         request = json.loads(line)
                         action = request['action']
-                        if action == 'list':
-                            state.update(visible=True, query=str(request.get('query', ''))[:512])
-                        elif action == 'hide':
-                            state.update(visible=False, query='')
+                        if action in ('list', 'hide'):
+                            with output_lock:
+                                state.update(visible=action == 'list', generation=request.get('generation', 0),
+                                             query=str(request.get('query', ''))[:512] if action == 'list' else '')
+                        elif action in ('copy', 'delete') and (
+                                not state['visible'] or request.get('generation', 0) != state['generation']):
+                            continue
                         elif action == 'pause':
                             paused = request['paused']
                             if type(paused) is not bool:
@@ -371,14 +380,15 @@ def serve():
                             save_expiry(expiry_file, value)
                             history.set_expiry(value)
                         elif action == 'copy':
+                            request_id = request.get('requestId')
                             history.copy(str(request['id']))
-                            emit('copied')
+                            emit('copied', request_id=request_id)
                             continue
                         else:
                             raise ValueError('Unsupported clipboard action')
                         emit()
                     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-                        emit(message='Clipboard action failed. The item may no longer be available.')
+                        emit(message='Clipboard action failed. The item may no longer be available.', request_id=request_id)
             finally:
                 stop.set()
                 if monitor:

@@ -151,6 +151,14 @@ class AdapterTest(unittest.TestCase):
         backend.action(dict(action="vpn", uuid="not-a-real-profile"))
         detached.assert_called_once_with(["protonvpn-app"])
 
+    @patch.object(backend, "connections", return_value=[])
+    @patch.object(backend, "detached")
+    def test_network_tools_use_desktop_preferences(self, detached, connections):
+        backend.action(dict(action="open", target="network"))
+        detached.assert_called_once_with(["xdg-terminal-exec", "--title=nmtui-float", "--", "nmtui"])
+        backend.action(dict(action="portal"))
+        detached.assert_called_with(["xdg-open", backend.PROBE])
+
     @patch.object(backend, "command")
     @patch.object(backend, "detached")
     def test_legacy_cast_does_not_force_an_amd_driver(self, detached, command):

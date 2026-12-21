@@ -8,7 +8,7 @@ ShellRoot {
     QtObject {
         id: fake
         property bool ready: true
-        property bool networkBusy: false
+        readonly property bool networkBusy: controls.networkBusy
         property var state: ({ audio: { percent: 40, muted: false }, microphone: { percent: 75, muted: false },
             network: { wifi: true }, awake: { class: "deactivated" } })
         property var desktopServices: services
@@ -139,8 +139,11 @@ ShellRoot {
         function disconnectPins(): void { pins.worker.running = false; }
         function removeThunar(): void { fake.apps = fake.apps.filter(app => app.id !== "thunar.desktop"); }
         function reply(ok: bool): void {
-            controls.backendResult({ action: "command-control", requestId: controls.backendPending,
+            controls.backendResult({ action: "command-control", requestId: fake.requests[fake.requests.length - 1]?.requestId,
                 ok: ok, message: ok ? "" : "Test failure" });
+        }
+        function staleReply(): void {
+            controls.backendResult({ action: "command-control", requestId: fake.requests[fake.requests.length - 1].requestId - 1, ok: true });
         }
         function unavailable(): void { fake.state = {}; services.adapters = []; }
         function offline(): void { fake.ready = false; }
@@ -163,7 +166,7 @@ ShellRoot {
                 index: find(launcher, "command-results").currentIndex,
                 query: find(launcher, "command-search").text,
                 focused: find(launcher, "command-search").activeFocus,
-                requests: fake.requests, panel: fake.panel, busy: controls.busy,
+                requests: fake.requests, panel: fake.panel, busy: controls.busy, networkBusy: fake.networkBusy,
                 panelHeight: launcher.panelHeight, selectedMode: !!find(launcher, "command-mode-" + launcher.mode)?.selected,
                 bluetooth: adapter.enabled, quiet: notification.dnd, message: fake.message,
                 device: services.selection, playing: player.isPlaying, next: player.nextCount,

@@ -29,6 +29,11 @@ function withCatalog(state, data) {
     return Object.assign({}, state, { catalog });
 }
 
+function modelIndex(models, choice) {
+    return choice ? models.findIndex(model =>
+        model.id === choice.id && model.providerID === choice.providerID) : -1;
+}
+
 function group(action) {
     if (["init", "refresh", "start"].includes(action)) return "refresh";
     if (["create", "open", "prompt", "interrupt"].includes(action)) return "work";
@@ -55,6 +60,12 @@ function complete(state, result) {
     if (typeof result.ok !== "boolean") throw new Error("Invalid request result");
     const requests = state.requests.filter(r => r !== request);
     return { request, state: Object.assign({}, state, { requests }) };
+}
+
+// An empty session ID explicitly requests a new conversation.
+function editAsk(draft, text, sessionId, model) {
+    if (!text) return null;
+    return draft ? Object.assign({}, draft, { text }) : { text, sessionId: sessionId || "", model };
 }
 
 function editWork(draft, text, selection) {

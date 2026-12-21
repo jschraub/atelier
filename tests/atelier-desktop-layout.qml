@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import "." as Atelier
+import "LayoutChecks.js" as Layout
 
 ShellRoot {
     QtObject {
@@ -88,6 +89,10 @@ ShellRoot {
                         return;
                     }
                     if (step++ === widths.length) {
+                        for (const surface of [network, sound, calendar, center]) {
+                            const errors = Layout.overflow(surface);
+                            check(!errors.length, "OVERFLOW " + surface + JSON.stringify(errors));
+                        }
                         check(!fake.requests.length, "render sent a request");
                         const fill = find(osd, "osd-fill");
                         const image = probe.grabImage(window.contentItem);

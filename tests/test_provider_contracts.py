@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import select
 from pathlib import Path
 import shutil
 import subprocess
@@ -96,6 +97,39 @@ for line in sys.stdin:
             self.assertTrue(replies[1]['ok'])
             self.assertEqual(replies[1]['data']['status']['action'], 'setup-custom-tool')
             self.assertFalse(replies[2]['ok'])
+
+    def test_stopping_bridge_reaps_provider_blocked_mid_reply(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            provider = root / 'blocked.py'
+            provider.write_text('''#!/usr/bin/env python3
+import json, os, sys
+for line in sys.stdin:
+    request = json.loads(line)
+    print(json.dumps(dict(type="result", requestId=request["requestId"], ok=True,
+                          data=dict(pid=os.getpid()))), flush=True)
+    print("{", end="", flush=True)
+    sys.stdin.read()
+''')
+            provider.chmod(0o755)
+            cfg = root / 'config.json'
+            cfg.write_text(json.dumps({'version': 1, 'providers': {'updates': str(provider)}}))
+            env = dict(os.environ, ATELIER_CONFIG_FILE=str(cfg))
+            env.pop('ATELIER_UPDATES_PROVIDER', None)
+            with subprocess.Popen([sys.executable, '-B', str(CONFIG / 'update_bridge.py')],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  env=env, text=True) as bridge:
+                try:
+                    bridge.stdin.write('{"action":"status","requestId":1}\n{"action":"status","requestId":2}\n')
+                    bridge.stdin.flush()
+                    self.assertTrue(select.select([bridge.stdout], [], [], 5)[0])
+                    pid = json.loads(bridge.stdout.readline())['data']['pid']
+                    bridge.terminate()
+                    self.assertEqual(bridge.wait(timeout=7), 0)
+                    self.assertFalse(Path(f'/proc/{pid}').exists())
+                finally:
+                    if bridge.poll() is None:
+                        bridge.kill()
 
     def test_health_omits_setup_group_when_no_provider_configured(self):
         checks = health_mod.HealthChecks(provider=None)
